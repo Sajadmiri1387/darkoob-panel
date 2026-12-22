@@ -33,6 +33,8 @@ This document distinguishes persisted control-plane features from operations tha
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | /api/v1/summary | Persisted node/tunnel counts |
+| GET | /api/v1/metrics | Latest Agent CPU, RAM, and cumulative network counters per node |
+| GET/PUT | /api/v1/settings | Read/update product display name |
 | GET/POST | /api/v1/nodes | List and register nodes |
 | PATCH/DELETE | /api/v1/nodes/{id} | Update or disable a node; delete revokes its agent credentials |
 | POST | /api/v1/enrollment-tokens | Issue one-time enrollment token |
