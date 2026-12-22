@@ -5,7 +5,8 @@ This document distinguishes persisted control-plane features from operations tha
 ## Implemented in the current foundation
 
 - Dashboard infrastructure panels read the authenticated node and tunnel inventory; the dashboard, network view, and empty states do not seed or invent example servers, locations, routes, or health values. Registered nodes appear dynamically after creation/enrollment.
-- Server registration can issue a single-use 15-minute Agent enrollment token and expose a copy action in the UI.
+- Server registration can issue a single-use 15-minute Agent enrollment token scoped to one specific node; enrollment tokens cannot be used to enroll a different server.
+- Owner-only user administration supports creating admin/operator/viewer accounts, changing non-owner roles, deleting users, and revoking their active sessions. Operators can manage infrastructure; viewers have read-only access; admins and owners retain administrative access.
 - Tunnel drafts can be associated with an explicit source node, destination node, and protocol port where applicable; tunnel inventory returns those endpoint records for the network view. GRE drafts do not require a TCP/UDP port.
 
 - Owner/admin session login with bcrypt password hashes and HttpOnly session cookie.
