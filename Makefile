@@ -8,7 +8,7 @@ run:
 
 build:
 	mkdir -p bin
-	CGO_ENABLED=0 go build -o bin/mahdieh-panel ./cmd/server
+	CGO_ENABLED=0 go build -o bin/darkoob-panel ./cmd/server
 	CGO_ENABLED=0 go build -o bin/mahdieh-agent ./cmd/agent
 
 web-build:
