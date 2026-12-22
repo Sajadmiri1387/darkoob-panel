@@ -1,6 +1,6 @@
 # Standard and Premium plans
 
-Mahdieh Panel uses one installer and one codebase. Every installation starts in **Standard** mode; a signed Premium license upgrades that same installation without reinstalling it.
+Darkoob Panel uses one installer and one codebase. Every installation starts in **Standard** mode; a signed Premium license upgrades that same installation without reinstalling it.
 
 ## Current API milestone
 
