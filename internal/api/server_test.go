@@ -10,12 +10,17 @@ func TestProtectedRoutesRejectMissingToken(t *testing.T) {
 	h := New(nil, "test-token", "http://localhost:5173")
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/nodes"},
+		{http.MethodGet, "/api/v1/nodes/node-1"},
+		{http.MethodPatch, "/api/v1/nodes/node-1"},
+		{http.MethodDelete, "/api/v1/nodes/node-1"},
 		{http.MethodPost, "/api/v1/nodes"},
 		{http.MethodGet, "/api/v1/summary"},
 		{http.MethodPut, "/api/v1/settings"},
 		{http.MethodGet, "/api/v1/events"},
 		{http.MethodGet, "/api/v1/tunnels"},
 		{http.MethodPost, "/api/v1/tunnels"},
+		{http.MethodPatch, "/api/v1/tunnels/00000000-0000-0000-0000-000000000001"},
+		{http.MethodDelete, "/api/v1/tunnels/00000000-0000-0000-0000-000000000001"},
 		{http.MethodPost, "/api/v1/agent/heartbeat"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
