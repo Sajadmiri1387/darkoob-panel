@@ -32,6 +32,8 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("POST /api/v1/auth/logout",s.logout)
  mux.HandleFunc("GET /api/v1/auth/me",s.me)
  mux.HandleFunc("GET /api/v1/plan",s.getPlan)
+ mux.HandleFunc("GET /api/v1/settings",s.getSettings)
+ mux.HandleFunc("PUT /api/v1/settings",s.updateSettings)
  mux.HandleFunc("POST /api/v1/license/activate",s.activateLicense)
  mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
  mux.HandleFunc("POST /api/v1/nodes",s.createNode)
