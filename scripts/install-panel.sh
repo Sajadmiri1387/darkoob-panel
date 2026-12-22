@@ -131,6 +131,7 @@ $SITE {
   handle { respond "Not Found" 404 }
 }
 EOF
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 systemctl enable --now caddy; systemctl reload caddy || systemctl restart caddy
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; then
   ufw allow 80/tcp >/dev/null || true
