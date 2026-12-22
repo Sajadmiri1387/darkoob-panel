@@ -883,3 +883,8 @@ button.outline:hover,.outline:hover{background:#c7f36b16!important;border-color:
 @media(max-width:1250px){.ref-dashboard .ref-middle{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ref-dashboard .ref-chart{grid-column:1/-1}}
 @media(max-width:900px){.ref-hero.data-hero{min-height:390px!important;padding:20px!important}.data-hero-nodes{max-height:190px}.live-metric-list article{grid-template-columns:repeat(2,minmax(0,1fr))}.ref-dashboard .ref-middle{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:600px){.ref-hero.data-hero{min-height:370px!important;padding:16px!important}.data-hero-node{min-width:100%;max-width:100%}.data-hero-nodes{justify-content:stretch;max-height:175px}.data-hero .tunnel-hero-actions{align-items:flex-start;flex-direction:column}.ref-dashboard .ref-middle{grid-template-columns:minmax(0,1fr)!important}.ref-dashboard .ref-chart{grid-column:auto}.live-metric-list article{grid-template-columns:minmax(0,1fr)}}
+
+.enrollment-token-box{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:12px 0;padding:13px;border:1px solid #557d82;border-radius:12px;background:#152a2b}
+.enrollment-token-box>div{display:grid;gap:4px}.enrollment-token-box b{font-size:11px;color:#e5f1ed}.enrollment-token-box small{font-size:9px;color:#a0bcb2;line-height:1.7}
+.enrollment-token-box code{grid-column:1/-1;display:block;padding:10px;border-radius:8px;background:#0b1718;color:#aee3ca;font-size:10px;overflow-wrap:anywhere;user-select:all}
+.enrollment-token-box .outline{grid-column:2;grid-row:1;white-space:nowrap;border:1px solid #5b827e;border-radius:8px;padding:8px 11px;background:#203d3b;color:#e4f1ed;font:inherit;font-size:9px;cursor:pointer}
