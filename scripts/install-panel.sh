@@ -40,7 +40,7 @@ if [[ "$MODE" == manual ]]; then
   read -r -s -p 'تکرار رمز: ' PASS2; echo
   [[ "$PASS" == "$PASS2" ]] || fail "رمزها یکسان نیستند."
 else
-  EMAIL="admin@darkoob.local"
+  EMAIL="admin-$(openssl rand -hex 4)@darkoob.local"
   PASS=$(openssl rand -hex 24)
 fi
 SECRET=$(openssl rand -hex 24); API_TOKEN=$(openssl rand -hex 32); DBPASS=$(openssl rand -hex 24); LOGIN="/$SECRET/login"
@@ -73,12 +73,13 @@ su - postgres -c "psql -v ON_ERROR_STOP=1 -c \"CREATE ROLE $DBUSER LOGIN PASSWOR
 su - postgres -c "createdb -O '$DBUSER' '$DB'"
 id darkoob >/dev/null 2>&1 || useradd --system --home /var/lib/darkoob-panel --create-home --shell /usr/sbin/nologin darkoob
 install -d -o root -g darkoob -m 0750 "$ETC"
+systemd_quote(){ local value="$1"; value="${value//\\/\\\\}"; value="${value//\"/\\\"}"; printf '"%s"' "$value"; }
 cat >"$ETC/panel.env" <<EOF
 HTTP_ADDR=127.0.0.1:$PORT
 API_TOKEN=$API_TOKEN
 DATABASE_URL=postgres://$DBUSER:$DBPASS@127.0.0.1:5432/$DB?sslmode=disable
-OWNER_EMAIL=$EMAIL
-OWNER_PASSWORD=$PASS
+OWNER_EMAIL=$(systemd_quote "$EMAIL")
+OWNER_PASSWORD=$(systemd_quote "$PASS")
 COOKIE_SECURE=$([[ "$SCHEME" == https ]] && echo true || echo false)
 CORS_ORIGIN=$SCHEME://$HOST
 EOF
