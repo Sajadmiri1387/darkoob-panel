@@ -14,8 +14,9 @@ func (s *Server) updateTunnel(w http.ResponseWriter,r *http.Request) {
  if q.Name==nil && len(q.Config)==0 { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"no fields to update"});return }
  name:="";if q.Name!=nil { name=strings.TrimSpace(*q.Name);if name==""||len(name)>120 {writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid tunnel name"});return} }
  if len(q.Config)>0 && !json.Valid(q.Config) {writeJSON(w,http.StatusBadRequest,map[string]string{"error":"config must be valid JSON"});return}
- var result interface{}
- err:=s.db.QueryRowContext(r.Context(),`UPDATE tunnels SET name=CASE WHEN $2='' THEN name ELSE $2 END,config=CASE WHEN $3::boolean THEN $4::jsonb ELSE config END,updated_at=now() WHERE id=$1::uuid AND status='draft' RETURNING id::text`,id,name,len(q.Config)>0,string(q.Config)).Scan(&result)
+ config:="{}";if len(q.Config)>0 {config=string(q.Config)}
+ var result string
+ err:=s.db.QueryRowContext(r.Context(),`UPDATE tunnels SET name=CASE WHEN $2='' THEN name ELSE $2 END,config=CASE WHEN $3::boolean THEN $4::jsonb ELSE config END,updated_at=now() WHERE id=$1::uuid AND status='draft' RETURNING id::text`,id,name,len(q.Config)>0,config).Scan(&result)
  if err!=nil {writeJSON(w,http.StatusNotFound,map[string]string{"error":"draft tunnel not found or cannot be edited"});return}
  _,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('info','tunnel.draft_updated',jsonb_build_object('tunnel_id',$1))`,result)
  writeJSON(w,http.StatusOK,map[string]any{"id":result,"status":"draft","message":"Tunnel draft updated."})
