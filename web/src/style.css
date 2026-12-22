@@ -680,3 +680,128 @@ button.outline:hover,.outline:hover{background:#c7f36b16!important;border-color:
 .ops-app[data-theme="light"] input,.ops-app[data-theme="light"] textarea,.ops-app[data-theme="light"] select{background:#fff!important;color:#30283b!important;border-color:#ddd3e5!important}
 .ops-app[data-theme="light"] .ops-footer{color:#83788d!important}
 @media(max-width:900px){.ref-brand img{width:165px!important}.ref-language button{padding:6px 8px!important}.ref-theme-toggle{padding:0 9px!important;min-height:38px}.ref-theme-toggle span{display:none}}
+
+/* Darkoob tunnel control-room visual direction */
+.ops-app{background:#101316!important;color:#edf2f5!important}
+.ops-header.ref-header{right:0!important;left:248px!important;width:auto!important;height:82px!important;min-height:82px!important;padding:0 34px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;background:#171b1e!important;border-bottom:1px solid #293237!important;box-shadow:0 8px 26px #0003!important}
+.ops-body{grid-template-columns:minmax(0,1fr) 248px!important}
+.ops-rail.ref-rail{grid-column:2;grid-row:1;right:auto!important;left:auto!important;top:82px!important;height:calc(100vh - 82px)!important;min-height:calc(100vh - 82px)!important;padding:20px 13px 15px!important;background:#1a1e21!important;border-left:0!important;border-right:1px solid #2b3338!important}
+.ops-main{grid-column:1;grid-row:1;background:#101416!important}
+.ops-content{width:100%!important;max-width:none!important;margin:0!important;padding:24px 28px 36px!important}
+.ref-user{display:flex;align-items:center;gap:18px!important;min-width:0}
+.header-title b,.header-title small{display:block}
+.header-title b{font-size:25px!important;font-weight:850;color:#f5f7f8}
+.header-title small{margin-top:4px;color:#89969d;font-size:11px}
+.header-server-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid #303a40;border-radius:22px;background:#20272b;color:#b9c5ca;font-size:11px;white-space:nowrap}
+.header-server-pill i{width:7px;height:7px;border-radius:50%;background:#7d9eae;box-shadow:0 0 8px #7d9eae66}
+.ref-top-actions{gap:10px!important}
+.ref-search{min-width:210px!important;max-width:330px!important}
+.ref-brand{min-height:70px!important;margin-bottom:12px;padding-bottom:14px;border-bottom:1px solid #2b3338}
+.ref-brand img{width:185px!important;height:62px!important;object-fit:contain!important}
+.ref-rail nav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+.ref-rail nav button{height:66px!important;min-height:66px!important;display:flex!important;flex-direction:column!important;justify-content:center!important;gap:6px!important;padding:8px 5px!important;border:1px solid #2a3237!important;border-radius:13px!important;background:#242a2e!important;color:#c5cdd1!important;text-align:center!important;font-size:11px!important}
+.ref-rail nav button svg{width:19px!important;height:19px!important;color:#9aaab2!important}
+.ref-rail nav button i{display:none!important}
+.ref-rail nav button.active{background:#f0f3f4!important;border-color:#f0f3f4!important;color:#172024!important;box-shadow:none!important}
+.ref-rail nav button.active svg{color:#172024!important}
+.ref-rail nav button:hover:not(.active){background:#2b3439!important;border-color:#46545b!important}
+.ref-promo{margin-top:auto!important;padding:15px 10px!important;border-radius:14px!important;background:#20272b!important;border:1px solid #303a40!important}
+.ref-promo>svg{color:#8eabb8!important}
+.ref-promo b{font-size:12px!important;color:#edf3f5!important}
+.ref-promo p{font-size:10px!important;color:#9ca9ae!important}
+.ref-promo button{background:#34464f!important;border-color:#526872!important;color:#fff!important}
+.ref-hero.tunnel-hero{height:clamp(390px,48vw,560px)!important;min-height:390px!important;position:relative!important;display:block!important;overflow:hidden!important;padding:30px 34px!important;border:1px solid #203746!important;border-radius:24px!important;background:radial-gradient(ellipse at 50% 70%,#1b5265 0%,#143448 42%,#0b1928 100%)!important;box-shadow:inset 0 0 80px #06101a99!important}
+.tunnel-hero:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#d7efff77 1px,transparent 1.5px),radial-gradient(#b8d7e755 1px,transparent 1.5px);background-size:95px 85px,143px 121px;background-position:13px 12px,50px 40px;opacity:.5;pointer-events:none}
+.tunnel-hero-head{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:flex-start}
+.tunnel-status{display:grid;gap:7px;color:#a8bac3;font-size:12px}
+.tunnel-status-dot{width:9px;height:9px;border-radius:50%;background:#76a9ba;box-shadow:0 0 14px #76a9ba88}
+.tunnel-status strong{font-size:clamp(23px,3vw,34px);color:#d9e8ed}
+.tunnel-status small{font-size:10px;color:#8da5b0}
+.tunnel-latency{display:grid;gap:3px;text-align:left;color:#b6c8d0}
+.tunnel-latency>b{font-size:clamp(34px,4vw,48px);line-height:1.1;color:#f2f7f8}
+.tunnel-latency>b small{font-size:15px;color:#b4c7cf}
+.tunnel-latency>em{font-style:normal;font-size:10px;color:#91aab5}
+.tunnel-flow{position:absolute;z-index:4;inset:34% 4% 19%;display:flex;align-items:center;justify-content:space-between;gap:18px;direction:ltr}
+.tunnel-endpoint{width:150px;min-width:120px;display:grid;justify-items:start;gap:7px;padding:14px 15px;border:1px solid #3c6170;border-radius:15px;background:#17384b;color:#eef8fa;box-shadow:0 10px 24px #06152177}
+.endpoint-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#2c6076;color:#bfe4ef}
+.tunnel-endpoint b{font-size:14px}.tunnel-endpoint small{font-size:11px;color:#b0c5ce}.tunnel-endpoint em{font-size:9px;font-style:normal;color:#8eaeb9}
+.endpoint-exit{background:#183c3d;border-color:#386766}.endpoint-exit .endpoint-icon{background:#2c6662;color:#bde8df}
+.tunnel-lanes{position:relative;flex:1;display:grid;gap:22px;align-items:center}
+.lane{height:16px;position:relative;border-radius:20px;transform:skewY(2deg);background:linear-gradient(90deg,#2c80b7,#55c1d5 52%,#8c9fc7);box-shadow:0 0 18px #42a8c866}
+.lane-two{height:13px;transform:skewY(-2deg);background:linear-gradient(90deg,#426d91,#7e9bc0 50%,#4c8d9b);opacity:.88}
+.lane i{position:absolute;top:5px;width:23px;height:4px;border-radius:4px;background:#e6f5f8;animation:laneTravel 2.8s linear infinite}
+.lane i:nth-child(1){left:18%;animation-delay:-.5s}.lane i:nth-child(2){left:52%;animation-delay:-1.5s}.lane i:nth-child(3){left:82%;animation-delay:-2.2s}
+.lane-two i{animation-direction:reverse;top:4px}
+@keyframes laneTravel{from{transform:translateX(-22px);opacity:.2}to{transform:translateX(38px);opacity:1}}
+.lane-label{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid #547485;border-radius:9px;background:#172e3b;color:#d9e8ee;font-size:10px;white-space:nowrap;box-shadow:0 6px 16px #08172288}
+.lane-label b{color:#a7d6e0}
+.tunnel-landscape{position:absolute;inset:auto 0 0;height:26%;overflow:hidden;background:linear-gradient(180deg,transparent,#0b1720aa)}
+.snow-hill{position:absolute;bottom:-45%;width:70%;height:100%;border-radius:50% 50% 0 0;background:linear-gradient(180deg,#c0d3d4,#718e96 80%);opacity:.92}
+.hill-a{left:-8%;transform:rotate(-5deg)}.hill-b{right:-12%;height:90%;background:linear-gradient(180deg,#d3e1df,#7d9aa0)}
+.pine{position:absolute;bottom:15%;width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-bottom:43px solid #163b43;filter:drop-shadow(0 3px 1px #071a20)}
+.pine:after{content:"";position:absolute;left:-9px;top:17px;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:30px solid #e1ece9}
+.pine-a{left:10%;transform:scale(.8)}.pine-b{left:22%;transform:scale(1.1)}.pine-c{right:16%;transform:scale(.9)}.pine-d{right:7%;transform:scale(1.2)}
+.tunnel-hero-actions{position:absolute;z-index:5;right:30px;left:30px;bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tunnel-hero-actions>span{display:flex;align-items:center;gap:8px;color:#afc3c9;font-size:10px}
+.tunnel-hero-actions>span i{width:7px;height:7px;border-radius:50%;background:#7a9eaa}
+.tunnel-hero-actions .ref-primary{background:#315c6b!important;border-color:#638896!important}
+.ref-dashboard>.stats{margin-top:16px!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important}
+.ref-dashboard .stat{background:#1b2226!important;border-color:#303a3e!important;border-radius:15px!important}
+.ref-dashboard .stat-icon,.ref-dashboard .mini-bar{filter:saturate(.6)}
+.ref-middle{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr) minmax(0,1fr)!important;gap:13px!important;margin-top:14px}
+.ref-bottom{gap:13px!important;margin-top:14px}
+.ref-card{background:#1b2226!important;border-color:#303a3e!important;border-radius:16px!important}
+.ref-card-title{color:#9cb7c0!important}
+.ref-card-title b{color:#e9f0f2!important;font-size:14px!important}
+.ref-servers .node-info b,.ref-info-row b{color:#edf3f4!important}
+.ref-dashboard .stat-top{color:#c1cbd0!important}
+.ref-dashboard .stat strong{color:#f3f7f8!important}
+.ref-dashboard .stat-foot{color:#9aa8ad!important}
+.ref-system .ref-ring{border-color:#78aab4!important;border-left-color:#3e6872!important}
+.ref-system .ref-checks i{background:#7fa8b0!important;box-shadow:0 0 8px #7fa8b055!important}
+.ref-promo{box-shadow:none!important}
+.ops-footer{background:#101416!important;border-color:#263137!important}
+@media(min-width:1500px){.ops-content{padding:26px 34px 40px!important}.ref-hero.tunnel-hero{height:clamp(430px,45vw,570px)!important}}
+@media(max-width:1100px) and (min-width:901px){.ops-body{grid-template-columns:minmax(0,1fr) 220px!important}.ops-header.ref-header{left:220px!important}.ref-rail nav button{height:58px!important;min-height:58px!important}.ref-middle{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ref-chart{grid-column:1/-1}}
+@media(max-width:900px){
+ .ops-header.ref-header{left:0!important;right:0!important;height:68px!important;min-height:68px!important;padding:0 14px!important}
+ .ops-body{display:block!important}
+ .ops-rail.ref-rail{position:fixed!important;top:0!important;right:0!important;left:auto!important;width:min(260px,86vw)!important;height:100dvh!important;min-height:100dvh!important;transform:translateX(110%)!important;z-index:60!important}
+ .ops-rail.ref-rail.is-open{transform:translateX(0)!important}
+ .ops-main{width:100%!important}
+ .ops-content{padding:14px!important}
+ .ref-user{gap:8px!important}.header-title b{font-size:18px!important}.header-title small{display:none}
+ .header-server-pill{display:none}
+ .ref-top-actions{gap:6px!important}
+ .ref-search{display:none!important}
+ .ref-hero.tunnel-hero{height:390px!important;min-height:390px!important;padding:20px!important}
+ .tunnel-flow{inset:38% 3% 20%;gap:8px}
+ .tunnel-endpoint{width:105px;min-width:90px;padding:10px 8px}
+ .tunnel-endpoint b{font-size:11px}.tunnel-endpoint small{font-size:9px}
+ .tunnel-lanes{gap:17px}.lane{height:11px}.lane-two{height:9px}
+ .lane-label{font-size:8px;padding:6px 7px}
+ .tunnel-hero-actions{right:15px;left:15px;bottom:12px}
+ .tunnel-hero-actions>span{font-size:9px}
+ .ref-dashboard>.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .ref-middle{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .ref-bottom{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:600px){
+ .ref-top-actions .ref-theme-toggle span{display:none}
+ .ref-top-actions .ops-icon-button{width:36px!important;height:36px!important}
+ .ref-language button{padding:6px 7px!important;font-size:10px!important}
+ .ref-hero.tunnel-hero{height:350px!important;min-height:350px!important;padding:16px!important;border-radius:17px!important}
+ .tunnel-status small{max-width:140px;font-size:8px}
+ .tunnel-latency>b{font-size:31px}
+ .tunnel-flow{inset:39% 2% 23%;gap:5px}
+ .tunnel-endpoint{width:78px;min-width:78px;padding:8px 6px;gap:5px}
+ .endpoint-icon{width:28px;height:28px}
+ .tunnel-endpoint b{font-size:9px}.tunnel-endpoint small{font-size:8px}.tunnel-endpoint em{font-size:7px}
+ .lane-label{top:50%;font-size:7px;gap:3px;padding:5px}
+ .tunnel-hero-actions>span{max-width:48%;font-size:8px;line-height:1.6}
+ .tunnel-hero-actions .ref-primary{font-size:10px;padding:8px}
+ .ref-middle,.ref-bottom{grid-template-columns:minmax(0,1fr)!important}
+ .ref-chart,.ref-info{grid-column:auto!important}
+ .ref-rail nav button{height:58px!important;min-height:58px!important}
+}
+@media(prefers-reduced-motion:reduce){.lane i{animation:none!important}}
