@@ -127,6 +127,14 @@ func (s *Server) authorizedAdmin(r *http.Request)bool{
  if r.Header.Get("Authorization")=="Bearer "+s.token{return true}
  user,ok:=s.sessionUser(r);return ok&&(user.Role=="owner"||user.Role=="admin")
 }
+func (s *Server) authorizedOperator(r *http.Request)bool {
+ if r.Header.Get("Authorization")=="Bearer "+s.token{return true}
+ user,ok:=s.sessionUser(r);return ok&&(user.Role=="owner"||user.Role=="admin"||user.Role=="operator")
+}
+func (s *Server) authorizedRead(r *http.Request)bool {
+ if r.Header.Get("Authorization")=="Bearer "+s.token{return true}
+ _,ok:=s.sessionUser(r);return ok
+}
 func randomToken()(string,error){b:=make([]byte,32);if _,err:=rand.Read(b);err!=nil{return "",err};return base64.RawURLEncoding.EncodeToString(b),nil}
 func hashToken(token string)string{sum:=sha256.Sum256([]byte(token));return hex.EncodeToString(sum[:])}
 func (s *Server) cors(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Access-Control-Allow-Origin",s.corsOrigin);w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type")
