@@ -12,6 +12,8 @@ func TestProtectedRoutesRejectMissingToken(t *testing.T) {
 		{http.MethodGet, "/api/v1/nodes"},
 		{http.MethodPost, "/api/v1/nodes"},
 		{http.MethodGet, "/api/v1/summary"},
+		{http.MethodGet, "/api/v1/settings"},
+		{http.MethodPut, "/api/v1/settings"},
 		{http.MethodGet, "/api/v1/events"},
 		{http.MethodGet, "/api/v1/tunnels"},
 		{http.MethodPost, "/api/v1/tunnels"},
