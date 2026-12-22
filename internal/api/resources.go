@@ -20,7 +20,7 @@ type tunnelCreateRequest struct {
 }
 
 func (s *Server) createNode(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  var q nodeCreateRequest
  if e:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&q);e!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.ID=strings.TrimSpace(q.ID);q.Name=strings.TrimSpace(q.Name);q.PublicAddress=strings.TrimSpace(q.PublicAddress)
@@ -33,7 +33,7 @@ func (s *Server) createNode(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) updateNode(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  id:=strings.TrimSpace(r.PathValue("id"))
  var q struct{Name *string `json:"name"`;PublicAddress *string `json:"public_address"`}
  if e:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&q);e!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -47,7 +47,7 @@ func (s *Server) updateNode(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) deleteNode(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  id:=strings.TrimSpace(r.PathValue("id"))
  tx,e:=s.db.BeginTx(r.Context(),nil);if e!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  result,e:=tx.ExecContext(r.Context(),"UPDATE nodes SET status='disabled' WHERE id=$1 AND status<>'disabled'",id)
@@ -58,7 +58,7 @@ func (s *Server) deleteNode(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) summary(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  var total,online,tunnels,active int
  e:=s.db.QueryRowContext(r.Context(),"SELECT count(*),count(*) FILTER(WHERE status='online' AND last_seen_at>now()-interval '90 seconds') FROM nodes WHERE status<>'disabled'").Scan(&total,&online)
  if e==nil{e=s.db.QueryRowContext(r.Context(),"SELECT count(*),count(*) FILTER(WHERE status='active') FROM tunnels").Scan(&tunnels,&active)}
@@ -67,7 +67,7 @@ func (s *Server) summary(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) listEvents(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  rows,e:=s.db.QueryContext(r.Context(),"SELECT id,severity,event_type,COALESCE(node_id,''),payload,created_at FROM events ORDER BY id DESC LIMIT 100")
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not load events"});return};defer rows.Close()
  items:=make([]map[string]any,0)
@@ -76,7 +76,7 @@ func (s *Server) listEvents(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) listTunnels(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  rows,e:=s.db.QueryContext(r.Context(),`SELECT t.id::text,t.name,t.engine,t.status,t.config,t.created_at,t.updated_at,
  COALESCE((SELECT json_agg(json_build_object('node_id',e.node_id,'node_name',n.name,'side',e.side,'address',host(e.address),'port',e.port) ORDER BY e.side) FROM tunnel_endpoints e JOIN nodes n ON n.id=e.node_id WHERE e.tunnel_id=t.id),'[]'::json)
  FROM tunnels t ORDER BY t.created_at DESC`)
@@ -88,7 +88,7 @@ func (s *Server) listTunnels(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) createTunnel(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  var q tunnelCreateRequest
  if e:=json.NewDecoder(http.MaxBytesReader(w,r.Body,65536)).Decode(&q);e!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Name=strings.TrimSpace(q.Name);q.Engine=strings.ToLower(strings.TrimSpace(q.Engine))
