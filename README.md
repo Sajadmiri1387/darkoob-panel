@@ -14,14 +14,20 @@ This is still a development foundation: per-node credentials are not mTLS, the d
 - PostgreSQL schema and startup migration
 - Docker Compose for local PostgreSQL
 
-## Local development
-1. Start PostgreSQL: `docker compose up -d db`
-2. Copy `.env.example` to `.env`; set a strong random `API_TOKEN`.
-3. Ensure `DATABASE_URL` points to your local PostgreSQL instance.
-4. Run: `go mod tidy`
-5. Start API: `go run ./cmd/server`
-6. Create an enrollment token using `POST /api/v1/enrollment-tokens` with the admin Bearer token.
-7. Start the dashboard: `cd web && npm install && npm run dev`
+## Local development (Windows PowerShell or Linux/macOS)
+1. Install Go 1.23+, Node.js 20+, npm, and Docker Desktop / Docker Engine.
+2. Start PostgreSQL: `docker compose up -d db`.
+3. Set the API environment variables in the terminal that will run the backend:
+   - PowerShell: `$env:API_TOKEN = "replace-with-a-long-random-secret"`
+   - PowerShell: `$env:DATABASE_URL = "postgres://tunnel:tunnel_dev_only@localhost:5432/tunnel_platform?sslmode=disable"`
+   - Linux/macOS: `export API_TOKEN="replace-with-a-long-random-secret"`
+   - Linux/macOS: `export DATABASE_URL="postgres://tunnel:tunnel_dev_only@localhost:5432/tunnel_platform?sslmode=disable"`
+4. From the repository root, run `go mod tidy` and `go run ./cmd/server`. The API listens on `http://localhost:8080`.
+5. In a second terminal, run `cd web`, `npm install`, then `npm run dev`.
+6. Open `http://localhost:5173`. Vite proxies `/api` and `/healthz` to the local Go API.
+7. To stop the database, run `docker compose down` (data remains in the named volume).
+
+The dashboard is a development preview. It currently shows the plan card and foundation UI; owner login, live node-management screens, and the customer license activation workflow are not complete yet.
 
 ## Plans and licensing
 
