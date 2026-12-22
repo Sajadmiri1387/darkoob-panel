@@ -5,11 +5,11 @@ A modular, self-hosted control plane for managing Linux tunnel nodes.
 ## Foundation status
 The API persists nodes in PostgreSQL. Agents can enroll using a single-use token that expires after 15 minutes, then use an individual per-node bearer credential for heartbeats. Token hashes, not plaintext tokens, are stored in the database.
 
-This is still a development foundation: per-node credentials are not mTLS, the dashboard does not yet expose enrollment-token creation or license activation, and no tunnel engine is provisioned. Standard/Premium plan status and a signed-license activation API foundation are available, but a production license issuer and owner login/session layer are not yet implemented. Do not expose it publicly without HTTPS, production secret handling, and a security review.
+Current implementation includes owner login, node inventory, single-use enrollment, per-node credentials, Linux CPU/RAM/network-counter telemetry, live dashboard summaries, signed-license verification, and draft tunnel records. Agent credentials are bearer tokens rather than mTLS certificates. Tunnel engines, live latency/loss probes, port-forward lifecycle, automated routing/failover, and a production license issuer remain unfinished. Do not expose it publicly without HTTPS, production secret handling, backups, and a security review.
 
 ## Components
 - Go control-plane API
-- Go agent with one-time enrollment and heartbeat
+- Go Agent with one-time enrollment, persistent credential storage, and Linux CPU/RAM/network telemetry
 - React + TypeScript RTL dashboard shell
 - PostgreSQL schema and startup migration
 - Docker Compose for local PostgreSQL
@@ -31,7 +31,7 @@ This is still a development foundation: per-node credentials are not mTLS, the d
 6. Open `http://localhost:5173`. Vite proxies `/api` and `/healthz` to the local Go API.
 7. To stop the database, run `docker compose down` (data remains in the named volume).
 
-The dashboard is a development preview. It currently shows the plan card and foundation UI; owner login, live node-management screens, and the customer license activation workflow are not complete yet.
+The GitHub Pages build is a static preview only. Live management requires the Go API, PostgreSQL, HTTPS, and a configured owner account.
 
 ## Owner login
 
@@ -44,10 +44,28 @@ Every installation starts on the Standard plan. Premium is designed to unlock fe
 ## API
 - `GET /healthz` — API and database health
 - `GET /api/v1/plan` — current Standard/Premium entitlements and installation ID
-- `POST /api/v1/license/activate` — activate a signed Premium license (admin Bearer token)
-- `GET /api/v1/nodes` — list persisted nodes (admin token)
-- `POST /api/v1/enrollment-tokens` — create a 15-minute, single-use enrollment token (admin token)
+- `POST /api/v1/license/activate` — activate a signed Premium license (owner/admin session)
+- `GET /api/v1/nodes` — list persisted nodes (owner/admin session)
+- `POST /api/v1/nodes` — register a node
+- `PATCH/DELETE /api/v1/nodes/{id}` — update or disable a node
+- `GET /api/v1/summary` — node and tunnel summary
+- `GET /api/v1/metrics` — latest Agent telemetry per node
+- `GET /api/v1/events` — recent event feed
+- `GET/POST /api/v1/tunnels` — list and save tunnel drafts
+- `POST /api/v1/enrollment-tokens` — create a 15-minute, single-use enrollment token (owner/admin session)
 - `POST /api/v1/agent/enroll` — exchange enrollment token for a per-node credential
 - `POST /api/v1/agent/heartbeat` — authenticated node heartbeat
 
 See [docs/AGENT-ENROLLMENT.md](docs/AGENT-ENROLLMENT.md) for the enrollment flow and commands.
+
+## Linux Agent releases and installation
+
+Push a version tag such as `v0.5.0` to build Linux amd64 and arm64 Agent binaries and publish SHA-256 checksums in GitHub Releases. The installer verifies the downloaded checksum, creates a restricted system user, installs a systemd service, and stores the per-node credential under `/var/lib/darkoob-agent`.
+
+Create a node in the dashboard and generate its one-time enrollment token. On the target Linux server, run the installer with these environment variables (replace the values; never paste a real token into public logs):
+
+```bash
+sudo env CONTROL_PLANE_URL="https://panel.example.com" NODE_ID="edge-ir-01" NODE_NAME="Iran Edge" ENROLLMENT_TOKEN="ONE_TIME_TOKEN" bash -c 'curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/mahdieh-panel/main/scripts/install-agent.sh | bash'
+```
+
+The installer currently requires systemd, curl, and sha256sum. The API endpoint must be reachable over HTTPS. The enrollment token is consumed once; the Agent saves its node credential with restrictive permissions for subsequent service restarts.
