@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+<title id="title">Darkoob woodpecker mark</title>
+<defs><linearGradient id="g" x1="18" y1="14" x2="105" y2="112" gradientUnits="userSpaceOnUse"><stop stop-color="#9bdcff"/><stop offset="1" stop-color="#4f9fe0"/></linearGradient></defs>
+<path fill="url(#g)" d="M25 92c-8-13-10-29-4-43 7-17 24-28 43-27 13 0 24 6 32 16l24 7-22 8c1 15-6 29-19 38-15 10-35 11-50 1l-9 12-4-12 9 0Z"/>
+<path fill="#10243b" d="M52 31c12-8 26-9 38-2l-11 13-22 1-5-12Z"/>
+<path fill="#10243b" d="m88 48 40 7-38 11-9-8 7-10Z"/>
+<circle cx="77" cy="49" r="5.2" fill="#081523"/>
+<path fill="#d9f1ff" d="M33 78c12 7 27 8 39 2-6 13-20 19-33 14l-6-16Z"/>
+</svg>
