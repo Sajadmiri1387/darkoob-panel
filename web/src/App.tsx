@@ -176,9 +176,23 @@ export default function App() {
    </div>
   }
  }
- return <div className="dk-app" dir="rtl">
-  {mobileOpen&&<button className="dk-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
-  <aside className={'dk-sidebar '+(mobileOpen?'is-open':'')}><div className="dk-brand"><div className="dk-brand-mark"><img src={import.meta.env.BASE_URL+'darkoob-mark.svg'} alt="دارکوب"/></div><div><b>{productName}</b><small>NETWORK CONTROL CENTER</small></div><button className="dk-mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div><div className="dk-workspace-switch"><span className="dk-workspace-avatar">D</span><div><b>فضای کاری اصلی</b><small>Personal workspace</small></div><ChevronLeft size={16}/></div><div className="dk-nav-caption">منوی مدیریت</div><nav className="dk-nav">{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'selected':''}><Icon size={18}/><span>{label}</span>{active===id&&<i/>}{id==='events'&&<small>LIVE</small>}</button>)}</nav><div className="dk-sidebar-bottom"><div className="dk-plan-mini"><span><ShieldCheck size={17}/></span><div><b>محیط امن دارکوب</b><small>کنترل دسترسی مدیران</small></div></div><div className="dk-user-mini"><div className="dk-avatar">DK</div><div><b>مدیریت پنل</b><small>Control plane owner</small></div><CircleHelp size={17}/></div></div></aside>
-  <main className="dk-main"><header className="dk-topbar"><div className="dk-top-left"><button className="dk-menu-btn" onClick={()=>setMobileOpen(true)}><Menu/></button><div className="dk-breadcrumb">دارکوب <ChevronLeft size={13}/><b>{page[1]}</b></div></div><div className="dk-top-right"><div className="dk-system-state"><i/> سیستم مدیریت</div><button className="dk-notify" aria-label="اعلان‌ها"><Bell size={18}/><i/></button><div className="dk-date">DARKOOB PANEL <span>•</span> v0.5</div></div></header><div className="dk-content" key={active}><PageContent/></div><footer className="dk-footer"><span>© DARKOOB PANEL <i>·</i> NETWORK CONTROL</span><span>طراحی‌شده برای مدیریت یکپارچه زیرساخت</span></footer></main>
- </div>
-}
+ return <div className="ops-app" dir="rtl">
+   {mobileOpen&&<button className="ops-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
+   <header className="ops-header">
+    <div className="ops-brand"><img src={import.meta.env.BASE_URL+'darkoob-mark.svg'} alt="دارکوب"/><div><b>{productName}</b><small>INFRASTRUCTURE OPERATIONS</small></div></div>
+    <div className="ops-command"><span className="ops-command-dot"/><span>مرکز عملیات شبکه</span><i/> <b>{page[1]}</b></div>
+    <div className="ops-header-actions"><span className="ops-health"><i/> کنترل‌پلین آماده</span><button className="ops-icon-button" aria-label="اعلان‌ها"><Bell size={18}/><i/></button><button className="ops-mobile-menu" onClick={()=>setMobileOpen(true)} aria-label="بازکردن منو"><Menu/></button><div className="ops-profile"><span>DK</span><div><b>مدیر سیستم</b><small>مالک پنل</small></div><ChevronLeft size={15}/></div></div>
+   </header>
+   <div className="ops-body">
+    <aside className={'ops-rail '+(mobileOpen?'is-open':'')}>
+     <div className="ops-rail-label">WORKSPACE</div>
+     <nav>{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'active':''} title={label}><Icon size={19}/><span>{label}</span>{active===id&&<i/>}{id==='events'&&<small>LIVE</small>}</button>)}</nav>
+     <div className="ops-rail-bottom"><button onClick={()=>go('settings')} title="تنظیمات"><Settings size={19}/></button><span>v0.5</span></div>
+    </aside>
+    <main className="ops-main">
+     <div className="ops-context"><div><span>دارکوب / فضای کاری اصلی</span><b>{page[1]}</b></div><div className="ops-context-right"><span className="ops-context-live"><i/> همگام‌سازی خودکار</span><span className="ops-context-date">NETWORK CONTROL PLANE</span></div></div>
+     <div className="ops-content" key={active}><PageContent/></div>
+     <footer className="ops-footer"><span>© DARKOOB PANEL</span><span>زیرساخت، ارتباطات و پایش در یک محیط عملیاتی</span></footer>
+    </main>
+   </div>
+  </div>
