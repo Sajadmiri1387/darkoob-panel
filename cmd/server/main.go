@@ -40,7 +40,7 @@ func main() {
 
 	handler := api.New(db, token, env("CORS_ORIGIN", "http://localhost:5173"))
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5*time.Second, ReadTimeout: 10*time.Second, WriteTimeout: 15*time.Second, IdleTimeout: 60*time.Second}
-	log.Printf("Mahdieh Panel API listening on %s", addr)
+	log.Printf("Darkoob Panel API listening on %s", addr)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) { log.Fatal(err) }
 }
 
