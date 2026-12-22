@@ -9,7 +9,7 @@ Supported operating systems: Ubuntu 22.04 and 24.04 on amd64 or arm64, with syst
 Run as root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/mahdieh-panel/main/scripts/install-panel.sh -o install-panel.sh
+curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/darkoob-panel/main/scripts/install-panel.sh -o install-panel.sh
 sudo bash install-panel.sh
 ```
 
