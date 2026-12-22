@@ -16,3 +16,6 @@
 .metric-chip{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:center;padding:13px 16px;border:1px solid var(--line,#26344b);border-radius:14px;background:rgba(17,27,43,.72);color:#aab8ca;font-size:12px}
 .metric-chip b{width:100%;color:#edf4ff;font-size:13px}
 .metric-chip span{white-space:nowrap}
+
+/* Darkoob brand mark */
+.brand-mark{overflow:hidden;padding:7px}.brand-mark img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 8px #64bfff45)}
