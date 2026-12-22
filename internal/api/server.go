@@ -90,7 +90,7 @@ func (s *Server) enrollAgent(w http.ResponseWriter,r *http.Request) {
  nodeToken,err:=randomToken();if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not issue node credential"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var tokenID int64
- err=tx.QueryRowContext(r.Context(),`SELECT id FROM enrollment_tokens WHERE token_hash=$1 AND node_id=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,hashToken(req.Token)).Scan(&tokenID,req.ID)
+ err=tx.QueryRowContext(r.Context(),`SELECT id FROM enrollment_tokens WHERE token_hash=$1 AND node_id=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,hashToken(req.Token),req.ID).Scan(&tokenID)
  if err==sql.ErrNoRows{writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"invalid, expired, or already-used enrollment token"});return}
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not validate enrollment token"});return}
  _,err=tx.ExecContext(r.Context(),`INSERT INTO nodes(id,name,os,architecture,status,last_seen_at) VALUES($1,$2,$3,$4,'online',now()) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,os=EXCLUDED.os,architecture=EXCLUDED.architecture,status='online',last_seen_at=now()`,req.ID,req.Name,req.OS,req.Arch)
