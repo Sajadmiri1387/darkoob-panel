@@ -81,6 +81,16 @@ CREATE TABLE IF NOT EXISTS enrollment_tokens (id BIGSERIAL PRIMARY KEY, token_ha
 CREATE INDEX IF NOT EXISTS idx_enrollment_tokens_expiry ON enrollment_tokens(expires_at);
 CREATE TABLE IF NOT EXISTS agent_tokens (id BIGSERIAL PRIMARY KEY, node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, revoked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_agent_tokens_node ON agent_tokens(node_id);
+CREATE TABLE IF NOT EXISTS panel_license (
+ singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton=true),
+ installation_id UUID NOT NULL DEFAULT gen_random_uuid(),
+ license_id TEXT,
+ license_payload JSONB,
+ license_signature BYTEA,
+ expires_at TIMESTAMPTZ,
+ activated_at TIMESTAMPTZ
+);
+INSERT INTO panel_license(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {
 		statement = strings.TrimSpace(statement)
