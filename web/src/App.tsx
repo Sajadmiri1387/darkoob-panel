@@ -78,26 +78,23 @@ function AccountLicenseSection() {
  </section>
 }
 
-function NetworkTopology() {
- return <section className="topology-panel">
-  <div className="panel-head"><div><h3>توپولوژی ارتباطات</h3><span>نمای مفهومی مسیر ورودی تا خروجی شبکه</span></div><span className="topology-state"><i/> بدون اتصال زنده</span></div>
-  <div className="topology-canvas" dir="ltr">
-   <div className="topology-grid"/>
-   <svg className="topology-lines" viewBox="0 0 900 250" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="routeGlow"><stop offset="0%" stopColor="#54b8ff"/><stop offset="50%" stopColor="#9b83ff"/><stop offset="100%" stopColor="#55d6b0"/></linearGradient></defs><path className="route-halo" d="M170 125 C330 10 565 240 730 125"/><path className="route-line" d="M170 125 C330 10 565 240 730 125"/><path className="route-dash" d="M170 125 C330 10 565 240 730 125"/></svg>
-   <div className="topo-node iran-node"><div className="topo-icon"><Server size={22}/></div><div><b>Iran · Edge</b><span>Tehran / ورودی کاربران</span><small><i/> در انتظار Agent</small></div></div>
-   <div className="topo-node nl-node"><div className="topo-icon exit-icon"><Globe2 size={22}/></div><div><b>Netherlands · Exit</b><span>Amsterdam / خروج اینترنت</span><small><i/> در انتظار Agent</small></div></div>
-   <div className="route-chip"><ArrowDownUp size={14}/> مسیر پیشنهادی <span>IR → NL</span></div>
-  </div>
-  <div className="topology-legend"><span><i className="legend-blue"/> سرور ورودی</span><span><i className="legend-purple"/> مسیر ارتباطی مفهومی</span><span><i className="legend-green"/> سرور خروجی</span><small>این دیاگرام نمایشی است و وضعیت واقعی شبکه را گزارش نمی‌کند.</small></div>
- </section>
+function NetworkTopology({onAdd}:{onAdd?:()=>void}) {
+ const [nodes,setNodes]=useState<any[]>([]); const [tunnels,setTunnels]=useState<any[]>([]); const [loaded,setLoaded]=useState(false); const [error,setError]=useState('');
+ useEffect(()=>{let live=true;const load=async()=>{try{const [nr,tr]=await Promise.all([fetch('/api/v1/nodes',{credentials:'include'}),fetch('/api/v1/tunnels',{credentials:'include'})]);if(!nr.ok||!tr.ok)throw new Error(nr.status===401||tr.status===401?'برای مشاهده نقشه شبکه وارد حساب مدیر شوید.':'دریافت اطلاعات شبکه ناموفق بود.');const [nd,td]=await Promise.all([nr.json(),tr.json()]);if(live){setNodes(nd.items||[]);setTunnels(td.items||[]);setError('')}}catch(e){if(live){setNodes([]);setTunnels([]);setError(e instanceof Error?e.message:'ارتباط با API برقرار نشد.')}}finally{if(live)setLoaded(true)}};void load();const timer=window.setInterval(()=>void load(),15000);return()=>{live=false;window.clearInterval(timer)}},[]);
+ const online=nodes.filter(n=>n.status==='online').length;
+ return <section className="topology-panel"><div className="panel-head"><div><h3>توپولوژی شبکه</h3><span>گره‌ها و تانل‌های ثبت‌شده در همین نصب</span></div><span className="topology-state"><i className={online?'is-online':''}/>{online} از {nodes.length} آنلاین</span></div>
+ {!loaded?<div className="network-empty">در حال دریافت اطلاعات شبکه…</div>:error?<div className="network-empty"><b>{error}</b></div>:nodes.length===0?<div className="network-empty"><Server size={28}/><b>هنوز سروری ثبت نشده است</b><span>با افزودن سرور، گره واقعی آن در این نقشه ظاهر می‌شود. هیچ گره نمونه‌ای نمایش داده نمی‌شود.</span>{onAdd&&<button className="primary" type="button" onClick={onAdd}><Plus size={15}/> افزودن اولین سرور</button>}</div>:<div className="topology-canvas dynamic-topology" dir="ltr"><div className="topology-grid"/><div className="dynamic-node-grid">{nodes.map(n=><article className="dynamic-topo-node" key={n.id}><span className="topo-icon"><Server size={20}/></span><div><b>{n.name}</b><small>{n.public_address||n.id}</small><em className={n.status==='online'?'online':''}><i/>{n.status==='online'?'Online':n.status==='offline'?'Offline':'Pending'}</em></div></article>)}</div></div>}
+ <div className="topology-legend"><span><i className="legend-blue"/> سرورهای ثبت‌شده</span><span><i className="legend-green"/> آنلاین: {online}</span><span><i className="legend-purple"/> تانل‌های ثبت‌شده: {tunnels.length}</span></div>
+ {tunnels.length>0&&<div className="topology-tunnel-list">{tunnels.map(t=><div key={t.id}><Cable size={14}/><b>{t.name}</b><span>{t.engine}</span><small>{t.status==='draft'?'پیش‌نویس':t.status}</small></div>)}</div>}</section>
 }
 
 function TrafficMonitor() {
- return <section className="traffic-panel">
-  <div className="panel-head"><div><h3>مانیتورینگ ترافیک</h3><span>پهنای باند ورودی و خروجی</span></div><span className="topology-state"><i/> منتظر داده Agent</span></div>
-  <div className="traffic-empty"><div className="traffic-bars"><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div><div className="traffic-empty-copy"><Activity size={20}/><b>هنوز داده‌ای ثبت نشده است</b><span>پس از اتصال Agentها، نمودار زنده ترافیک در این قسمت نمایش داده می‌شود.</span></div></div>
-  <div className="traffic-summary"><div><span>دانلود</span><b>— <small>Mbps</small></b></div><div><span>آپلود</span><b>— <small>Mbps</small></b></div><div><span>Latency</span><b>— <small>ms</small></b></div><div><span>Packet Loss</span><b>— <small>%</small></b></div></div>
- </section>
+ const [metrics,setMetrics]=useState<any[]>([]);const [loaded,setLoaded]=useState(false);const [error,setError]=useState('');
+ useEffect(()=>{let live=true;const load=async()=>{try{const r=await fetch('/api/v1/metrics',{credentials:'include'});if(!r.ok)throw new Error(r.status===401?'برای مشاهده پایش وارد حساب مدیر شوید.':'دریافت داده پایش ناموفق بود.');const d=await r.json();if(live){setMetrics(d.items||[]);setError('')}}catch(e){if(live){setMetrics([]);setError(e instanceof Error?e.message:'خطای ارتباط با API')}}finally{if(live)setLoaded(true)}};void load();const timer=window.setInterval(()=>void load(),15000);return()=>{live=false;window.clearInterval(timer)}},[]);
+ const fmt=(v:number)=>((Number(v)||0)/1024/1024/1024).toFixed(2);
+ return <section className="traffic-panel"><div className="panel-head"><div><h3>مانیتورینگ منابع</h3><span>آخرین داده‌های واقعی Agentها</span></div><span className="topology-state"><i className={metrics.length?'is-online':''}/>{metrics.length} منبع پایش‌شده</span></div>
+ {!loaded?<div className="network-empty">در حال دریافت داده‌ها…</div>:error?<div className="network-empty">{error}</div>:metrics.length===0?<div className="network-empty"><Activity size={26}/><b>هنوز داده پایشی دریافت نشده است</b><span>پس از اتصال Agent، CPU، RAM و شمارنده‌های واقعی شبکه نمایش داده می‌شوند.</span></div>:<div className="live-metric-list">{metrics.map(m=><article key={m.node_id}><div><b>{m.node_name||m.node_id}</b><small>{m.node_id}</small></div><div className="metric-progress"><span>CPU</span><b>{Number(m.cpu_percent||0).toFixed(1)}%</b><i><em style={{width:Math.max(0,Math.min(100,Number(m.cpu_percent||0)))+'%'}}/></i></div><div><span>RAM مصرفی</span><b>{fmt(m.memory_used_bytes)} / {fmt(m.memory_total_bytes)} GB</b></div><div><span>دریافت / ارسال تجمعی</span><b>{fmt(m.network_rx_bytes)} / {fmt(m.network_tx_bytes)} GB</b></div></article>)}</div>}
+ <p className="account-hint">RX/TX شمارنده تجمعی سیستم‌عامل است؛ سرعت لحظه‌ای یا تأخیر تا پیاده‌سازی سنجش مستقل حدس زده نمی‌شود.</p></section>
 }
 
 
