@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS panel_license (
  singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton=true),
  installation_id UUID NOT NULL DEFAULT gen_random_uuid(),
  license_id TEXT,
- license_payload JSONB,
+ license_payload BYTEA,
  license_signature BYTEA,
  expires_at TIMESTAMPTZ,
  activated_at TIMESTAMPTZ
