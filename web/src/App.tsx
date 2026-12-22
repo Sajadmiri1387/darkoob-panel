@@ -139,35 +139,42 @@ export function SettingsPanel({onSaved}:{onSaved:(name:string)=>void}){
 }
 
 export default function App() {
- const [mobileOpen,setMobileOpen] = useState(false)
- const [active,setActive] = useState('overview')
- const [productName,setProductName] = useState('پنل دارکوب')
+ const [mobileOpen,setMobileOpen]=useState(false)
+ const [active,setActive]=useState(()=>window.location.hash.replace('#/','')||'overview')
+ const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
- const items=[['overview','نمای کلی',LayoutDashboard],['topology','توپولوژی',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
- function go(id:string){setActive(id);setMobileOpen(false);document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'})}
+ useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
+ const items=[['overview','نمای کلی',LayoutDashboard],['topology','توپولوژی شبکه',Network],['servers','مدیریت سرورها',Server],['tunnels','مدیریت تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const page=items.find(x=>x[0]===active)||items[0]
+ function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
+ function PageContent(){
+  switch(active){
+   case 'topology':return <><div className="page-intro"><span className="section-kicker">NETWORK MAP</span><h2>توپولوژی شبکه</h2><p>نمای مسیرهای ورودی، خروجی و ارتباط بین گره‌های زیرساخت.</p></div><NetworkTopology/><div className="panel page-note"><b>توجه</b><p>نقشه فعلی نمای مفهومی است. با اتصال Agent و تکمیل موتورهای تانل، وضعیت و مسیرهای واقعی در همین صفحه نمایش داده می‌شوند.</p></div></>
+   case 'servers':return <><div className="page-intro"><span className="section-kicker">INFRASTRUCTURE</span><h2>مدیریت سرورها</h2><p>ثبت گره‌های ورودی و خروجی، اتصال Agent و کنترل وضعیت سرورها.</p></div><section className="panel"><div className="panel-head"><div><h3>فهرست سرورها</h3><span>مدیریت سرورهای متصل به کنترل‌پلین</span></div><Server size={20}/></div><NodeInventory/></section></>
+   case 'tunnels':return <><div className="page-intro"><span className="section-kicker">TUNNEL OPERATIONS</span><h2>مدیریت تانل‌ها</h2><p>تعریف و نگهداری تنظیمات ارتباطی بین سرورها.</p></div><TunnelManager/></>
+   case 'traffic':return <><div className="page-intro"><span className="section-kicker">OBSERVABILITY</span><h2>مانیتورینگ شبکه</h2><p>بررسی مصرف منابع و شاخص‌های سلامت ارتباط.</p></div><LiveStats/><TrafficMonitor/><div className="panel page-note"><b>شاخص‌های تکمیلی</b><p>Latency، Packet Loss و نرخ لحظه‌ای Mbps تا زمان پیاده‌سازی سنجش فعال لینک در Agent، داده واقعی ندارند.</p></div></>
+   case 'plans':return <><div className="page-intro"><span className="section-kicker">SUBSCRIPTION</span><h2>پلن و لایسنس</h2><p>وضعیت نسخه فعال و مدیریت مجوز ارتقای امکانات.</p></div><PlanSection/><AccountLicenseSection/></>
+   case 'settings':return <><div className="page-intro"><span className="section-kicker">PREFERENCES</span><h2>تنظیمات پنل</h2><p>شخصی‌سازی هویت نمایشی و تنظیمات مدیریتی نصب.</p></div><SettingsPanel onSaved={setProductName}/><AccountLicenseSection/></>
+   default:return <>
+    <section className="hero-dashboard"><div className="hero-copy"><div className="eyebrow"><span/> DARKOOB / NETWORK INTELLIGENCE</div><h2>کنترل کامل شبکه،<br/><em>با دیدی شفاف‌تر.</em></h2><p>زیرساخت چندسروری خودت را از یک مرکز فرماندهی مدیریت کن؛ سرورها، مسیرها و کیفیت ارتباط را در بخش‌های مستقل مدیریت کن.</p><div className="hero-actions"><button className="primary" onClick={()=>go('servers')}><Plus size={18}/> افزودن سرور</button><button className="secondary-action" onClick={()=>go('topology')}><Network size={17}/> مشاهده توپولوژی <ChevronLeft size={15}/></button></div><div className="hero-meta"><span><CheckCircle2 size={15}/> معماری ماژولار</span><span><ShieldCheck size={15}/> دسترسی امن</span><span><Activity size={15}/> پایش منابع</span></div></div><div className="hero-visual"><div className="hero-orbit orbit-a"/><div className="hero-orbit orbit-b"/><div className="hero-orbit orbit-c"/><div className="hero-globe"><Network size={54}/></div><div className="float-node float-one"><Server size={19}/><span>EDGE NODE</span></div><div className="float-node float-two"><Globe2 size={19}/><span>EXIT NODE</span></div><div className="float-node float-three"><Activity size={18}/><span>SMART ROUTING</span></div><div className="orbit-caption">NETWORK<br/><b>CONTROL</b></div></div></section>
+    <div className="section-heading"><div><span className="section-kicker">NETWORK OVERVIEW</span><h3>وضعیت کلی زیرساخت</h3><p>خلاصه منابع ثبت‌شده و وضعیت Agentها</p></div><span className="updated-label"><span className="live-dot"/> بروزرسانی خودکار</span></div><LiveStats/>
+    <div className="section-heading section-heading-spaced"><div><span className="section-kicker">WORKSPACES</span><h3>دسترسی سریع به بخش‌ها</h3><p>هر ابزار در صفحه اختصاصی خودش</p></div></div>
+    <div className="module-grid">{items.slice(1).map(([id,label,Icon],i)=><button className="module-card" key={id} onClick={()=>go(id)}><span className="module-icon"><Icon size={22}/></span><span><b>{label}</b><small>{['نمایش گرافیکی مسیرهای شبکه','ثبت، اتصال و مدیریت گره‌ها','تعریف و بررسی پیکربندی تانل‌ها','منابع و سلامت ارتباط','نسخه فعال و فعال‌سازی مجوز','هویت و ترجیحات پنل'][i]}</small></span><ChevronLeft size={18}/></button>)}</div>
+    <div className="dashboard-grid"><NetworkTopology/><TrafficMonitor/></div>
+   </>
+  }
+ }
  return <div className="app-frame" dir="rtl">
   {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
   <aside className={mobileOpen?'sidebar sidebar-open':'sidebar'}>
-   <div className="brand"><div className="brand-mark"><img src="/darkoob-mark.svg" alt="نشان دارکوب" /></div><div><b>{productName}</b><span>DARKOOB CONTROL PLATFORM</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
-   <div className="workspace"><span className="live-dot"/> فضای مدیریت <ChevronLeft size={15}/></div>
-   <div className="nav-label">منوی اصلی</div>
+   <div className="brand"><div className="brand-mark"><img src="/darkoob-mark.svg" alt="نشان دارکوب"/></div><div><b>{productName}</b><span>DARKOOB CONTROL PLATFORM</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
+   <div className="workspace"><span className="live-dot"/> فضای مدیریت <ChevronLeft size={15}/></div><div className="nav-label">منوی اصلی</div>
    <nav>{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'active':''}><Icon size={19}/><span>{label}</span>{active===id&&<i/>}</button>)}</nav>
    <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={19}/><div><b>امنیت زیرساخت</b><small>کنترل دسترسی پنل</small></div></div><div className="profile"><div className="avatar">DK</div><div><b>مدیر پنل دارکوب</b><small>Darkoob Control Plane</small></div><CircleHelp size={18}/></div></div>
   </aside>
   <main className="main">
-   <header className="topbar"><div className="topbar-title"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu/></button><div><div className="crumb">پنل مدیریت <ChevronLeft size={14}/> <b>داشبورد</b></div><h1>داشبورد شبکه</h1><p>همه‌چیز برای مدیریت هوشمند ارتباطات، در یک نگاه.</p></div></div><div className="top-actions"><div className="search-box"><Search size={17}/><span>جستجو در پنل</span><kbd>⌘ K</kbd></div><div className="status-pill"><span className="live-dot"/> سیستم آماده راه‌اندازی</div><button className="icon-btn" aria-label="اعلان‌ها"><Bell size={19}/></button></div></header>
-   <section className="hero-dashboard" id="overview">
-    <div className="hero-copy"><div className="eyebrow"><span/> DARKOOB / NETWORK INTELLIGENCE</div><h2>کنترل کامل شبکه،<br/><em>با دیدی شفاف‌تر.</em></h2><p>زیرساخت چندسروری خودت را از یک مرکز فرماندهی مدیریت کن؛ مسیرها را ببین، کیفیت ارتباط را پایش کن و برای توسعه آماده باش.</p><div className="hero-actions"><button className="primary" onClick={()=>go('servers')}><Plus size={18}/> افزودن سرور</button><button className="secondary-action" onClick={()=>go('topology')}><Network size={17}/> مشاهده نقشه شبکه <ChevronLeft size={15}/></button></div><div className="hero-meta"><span><CheckCircle2 size={15}/> معماری ماژولار</span><span><ShieldCheck size={15}/> دسترسی امن</span><span><Activity size={15}/> آماده پایش زنده</span></div></div>
-    <div className="hero-visual"><div className="hero-orbit orbit-a"/><div className="hero-orbit orbit-b"/><div className="hero-orbit orbit-c"/><div className="hero-globe"><Network size={54}/></div><div className="float-node float-one"><Server size={19}/><span>EDGE NODE</span></div><div className="float-node float-two"><Globe2 size={19}/><span>EXIT NODE</span></div><div className="float-node float-three"><Activity size={18}/><span>SMART ROUTING</span></div><div className="orbit-caption">NETWORK<br/><b>CONTROL</b></div></div>
-   </section>
-   <div className="section-heading"><div><span className="section-kicker">NETWORK OVERVIEW</span><h3>نمای کلی زیرساخت</h3><p>وضعیت فعلی منابع و اجزای شبکه</p></div><span className="updated-label"><span className="live-dot"/> منتظر اتصال Agentها</span></div>
-   <LiveStats/>
-   <div className="dashboard-grid"><div id="topology" className="anchor-section"><NetworkTopology/></div><div id="traffic" className="anchor-section"><TrafficMonitor/></div></div>
-   <div className="section-heading section-heading-spaced" id="servers"><div><span className="section-kicker">INFRASTRUCTURE</span><h3>سرورها و منابع</h3><p>نمای کلی گره‌های تعریف‌شده در زیرساخت</p></div><button className="outline"><Activity size={16}/> بروزرسانی وضعیت</button></div>
-   <div className="content-grid"><section className="panel"><div className="panel-head"><div><h3>سرورهای شبکه</h3><span>وضعیت واقعی سرورها و Agentهای متصل</span></div><button className="text-btn">مشاهده همه <ChevronLeft size={16}/></button></div><NodeInventory/></section><section className="panel"><div className="panel-head"><div><h3>کیفیت ارتباط</h3><span>شاخص‌های سلامت لینک</span></div><Signal size={20}/></div><div className="empty-chart"><div className="chart-icon"><Activity size={27}/></div><b>داده‌ای برای نمایش وجود ندارد</b><span>پس از اتصال Agentها، پینگ، Packet Loss و کیفیت مسیر در این بخش نمایش داده می‌شود.</span></div></section></div>
-   <div id="plans" className="anchor-section"><PlanSection/><AccountLicenseSection/></div>
-   <div id="tunnels" className="anchor-section"><TunnelManager/></div>
-   <div id="settings" className="anchor-section"><SettingsPanel onSaved={setProductName}/></div>
+   <header className="topbar"><div className="topbar-title"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu/></button><div><div className="crumb">پنل مدیریت <ChevronLeft size={14}/><b>{page[1]}</b></div><h1>{page[1]}</h1><p>مرکز فرماندهی زیرساخت شبکه دارکوب</p></div></div><div className="top-actions"><div className="status-pill"><span className="live-dot"/> کنترل‌پلین</div><button className="icon-btn" aria-label="اعلان‌ها"><Bell size={19}/></button></div></header>
+   <div className="page-content" key={active}><PageContent/></div>
    <footer><span>DARKOOB PANEL <i>·</i> NETWORK CONTROL</span><span><Cpu size={15}/> زیرساخت مدیریت یکپارچه</span></footer>
   </main>
  </div>
