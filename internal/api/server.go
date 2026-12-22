@@ -34,6 +34,13 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("GET /api/v1/plan",s.getPlan)
  mux.HandleFunc("POST /api/v1/license/activate",s.activateLicense)
  mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
+ mux.HandleFunc("POST /api/v1/nodes",s.createNode)
+ mux.HandleFunc("PATCH /api/v1/nodes/{id}",s.updateNode)
+ mux.HandleFunc("DELETE /api/v1/nodes/{id}",s.deleteNode)
+ mux.HandleFunc("GET /api/v1/summary",s.summary)
+ mux.HandleFunc("GET /api/v1/events",s.listEvents)
+ mux.HandleFunc("GET /api/v1/tunnels",s.listTunnels)
+ mux.HandleFunc("POST /api/v1/tunnels",s.createTunnel)
  mux.HandleFunc("POST /api/v1/enrollment-tokens",s.createEnrollmentToken)
  mux.HandleFunc("POST /api/v1/agent/enroll",s.enrollAgent)
  mux.HandleFunc("POST /api/v1/agent/heartbeat",s.heartbeat)
@@ -93,7 +100,10 @@ func (s *Server) heartbeat(w http.ResponseWriter,r *http.Request) {
  writeJSON(w,http.StatusAccepted,map[string]string{"status":"accepted"})
 }
 func (s *Server) authorizedAgent(ctx context.Context,token string)bool{var ok bool;err:=s.db.QueryRowContext(ctx,`SELECT EXISTS(SELECT 1 FROM agent_tokens WHERE token_hash=$1 AND revoked_at IS NULL)`,hashToken(token)).Scan(&ok);return err==nil&&ok}
-func (s *Server) authorizedAdmin(r *http.Request)bool{return r.Header.Get("Authorization")=="Bearer "+s.token || s.validSession(r)}
+func (s *Server) authorizedAdmin(r *http.Request)bool{
+ if r.Header.Get("Authorization")=="Bearer "+s.token{return true}
+ user,ok:=s.sessionUser(r);return ok&&(user.Role=="owner"||user.Role=="admin")
+}
 func randomToken()(string,error){b:=make([]byte,32);if _,err:=rand.Read(b);err!=nil{return "",err};return base64.RawURLEncoding.EncodeToString(b),nil}
 func hashToken(token string)string{sum:=sha256.Sum256([]byte(token));return hex.EncodeToString(sum[:])}
 func (s *Server) cors(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Access-Control-Allow-Origin",s.corsOrigin);w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type")
