@@ -84,6 +84,27 @@ function AccountLicenseSection() {
  </section>
 }
 
+function NetworkTopology() {
+ return <section className="topology-panel">
+  <div className="panel-head"><div><h3>توپولوژی ارتباطات</h3><span>نمای مفهومی مسیر ورودی تا خروجی شبکه</span></div><span className="topology-state"><i/> بدون اتصال زنده</span></div>
+  <div className="topology-canvas" dir="ltr">
+   <div className="topology-grid"/>
+   <svg className="topology-lines" viewBox="0 0 900 250" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="routeGlow"><stop offset="0%" stopColor="#54b8ff"/><stop offset="50%" stopColor="#9b83ff"/><stop offset="100%" stopColor="#55d6b0"/></linearGradient></defs><path className="route-halo" d="M170 125 C330 10 565 240 730 125"/><path className="route-line" d="M170 125 C330 10 565 240 730 125"/><path className="route-dash" d="M170 125 C330 10 565 240 730 125"/></svg>
+   <div className="topo-node iran-node"><div className="topo-icon"><Server size={22}/></div><div><b>Iran · Edge</b><span>Tehran / ورودی کاربران</span><small><i/> در انتظار Agent</small></div></div>
+   <div className="topo-node nl-node"><div className="topo-icon exit-icon"><Globe2 size={22}/></div><div><b>Netherlands · Exit</b><span>Amsterdam / خروج اینترنت</span><small><i/> در انتظار Agent</small></div></div>
+   <div className="route-chip"><ArrowDownUp size={14}/> مسیر پیشنهادی <span>IR → NL</span></div>
+  </div>
+  <div className="topology-legend"><span><i className="legend-blue"/> سرور ورودی</span><span><i className="legend-purple"/> مسیر ارتباطی مفهومی</span><span><i className="legend-green"/> سرور خروجی</span><small>این دیاگرام نمایشی است و وضعیت واقعی شبکه را گزارش نمی‌کند.</small></div>
+ </section>
+}
+
+function TrafficMonitor() {
+ return <section className="traffic-panel">
+  <div className="panel-head"><div><h3>مانیتورینگ ترافیک</h3><span>پهنای باند ورودی و خروجی</span></div><span className="topology-state"><i/> منتظر داده Agent</span></div>
+  <div className="traffic-empty"><div className="traffic-bars"><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/><span/></div><div className="traffic-empty-copy"><Activity size={20}/><b>هنوز داده‌ای ثبت نشده است</b><span>پس از اتصال Agentها، نمودار زنده ترافیک در این قسمت نمایش داده می‌شود.</span></div></div>
+  <div className="traffic-summary"><div><span>دانلود</span><b>— <small>Mbps</small></b></div><div><span>آپلود</span><b>— <small>Mbps</small></b></div><div><span>Latency</span><b>— <small>ms</small></b></div><div><span>Packet Loss</span><b>— <small>%</small></b></div></div>
+ </section>
+}
 export default function App() {
  return <div className="shell">
   <aside className="sidebar">
@@ -98,6 +119,8 @@ export default function App() {
    <PlanSection />
    <AccountLicenseSection />
    <section className="welcome"><div><span className="eyebrow">NETWORK OPERATIONS CENTER</span><h2>کنترل هوشمند، <em>ارتباط پایدار.</em></h2><p>سرورها را متصل کنید، مسیرها را بسازید و سلامت شبکه را از یک نقطه مدیریت کنید.</p><button className="primary"><Plus size={17}/> افزودن سرور جدید</button></div><div className="orb"><div className="orb-ring r1"/><div className="orb-ring r2"/><div className="orb-core"><Network size={34}/></div><span className="orb-node n1"><Server size={16}/></span><span className="orb-node n2"><Globe2 size={16}/></span><span className="orb-node n3"><Wifi size={16}/></span></div></section>
+   <NetworkTopology />
+   <TrafficMonitor />
    <div className="section-head"><div><h3>وضعیت زیرساخت</h3><span>نمای لحظه‌ای منابع و ارتباطات</span></div><button className="outline"><Activity size={15}/> بروزرسانی وضعیت</button></div>
    <section className="stats">
     <article className="stat"><div className="stat-top"><span>سرورهای ثبت‌شده</span><Server size={18}/></div><strong>۰ <small>/ ۲</small></strong><div className="stat-foot"><span className="muted">هنوز Node متصل نشده</span><div className="mini-bar"/></div></article>
