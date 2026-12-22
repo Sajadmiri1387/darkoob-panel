@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${CONTROL_PLANE_URL:?Set CONTROL_PLANE_URL to the HTTPS Darkoob API URL}"
+: "${NODE_ID:?Set NODE_ID to a stable unique identifier}"
+: "${NODE_NAME:?Set NODE_NAME to a readable server name}"
+: "${ENROLLMENT_TOKEN:?Set the one-time enrollment token created in Darkoob Panel}"
+
+case "$CONTROL_PLANE_URL" in https://*) ;; *) echo "CONTROL_PLANE_URL must use HTTPS" >&2; exit 1;; esac
+if [[ ! "$NODE_ID" =~ ^[a-zA-Z0-9._-]{2,96}$ ]]; then echo "NODE_ID contains unsupported characters" >&2; exit 1; fi
+if [[ "$NODE_NAME" == *$'\n'* || "$NODE_NAME" == *$'\r'* ]]; then echo "NODE_NAME must be a single line" >&2; exit 1; fi
+if [[ "$(id -u)" -ne 0 ]]; then echo "Run this installer as root (sudo)." >&2; exit 1; fi
+command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
+command -v sha256sum >/dev/null || { echo "sha256sum is required" >&2; exit 1; }
+
+arch="$(uname -m)"
+case "$arch" in x86_64|amd64) asset="darkoob-agent-linux-amd64";; aarch64|arm64) asset="darkoob-agent-linux-arm64";; *) echo "Unsupported CPU architecture: $arch" >&2; exit 1;; esac
+base="https://github.com/Sajadmiri1387/mahdieh-panel/releases/latest/download"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL "$base/$asset" -o "$tmp/$asset"
+curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
+(cd "$tmp" && grep -F " $asset" SHA256SUMS | sha256sum --check --status) || { echo "Agent checksum verification failed" >&2; exit 1; }
+
+id darkoob-agent >/dev/null 2>&1 || useradd --system --home-dir /var/lib/darkoob-agent --create-home --shell /usr/sbin/nologin darkoob-agent
+install -d -o root -g root -m 0755 /usr/local/bin
+install -o root -g root -m 0755 "$tmp/$asset" /usr/local/bin/darkoob-agent
+install -d -o root -g darkoob-agent -m 0750 /etc/darkoob-agent
+umask 077
+cat > /etc/darkoob-agent/agent.env <<EOF
+CONTROL_PLANE_URL=$CONTROL_PLANE_URL
+NODE_ID=$NODE_ID
+NODE_NAME=$NODE_NAME
+ENROLLMENT_TOKEN=$ENROLLMENT_TOKEN
+DARKOOB_TOKEN_FILE=/var/lib/darkoob-agent/node-token
+EOF
+chown root:darkoob-agent /etc/darkoob-agent/agent.env
+chmod 0640 /etc/darkoob-agent/agent.env
+install -d -o darkoob-agent -g darkoob-agent -m 0700 /var/lib/darkoob-agent
+
+cat > /etc/systemd/system/darkoob-agent.service <<'UNIT'
+[Unit]
+Description=Darkoob Panel Node Agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=darkoob-agent
+Group=darkoob-agent
+EnvironmentFile=/etc/darkoob-agent/agent.env
+ExecStart=/usr/local/bin/darkoob-agent
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/darkoob-agent
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now darkoob-agent
+echo "Darkoob Agent installed. Check: systemctl status darkoob-agent"
+echo "Logs: journalctl -u darkoob-agent -f"
