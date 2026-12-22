@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Activity, ArrowDownUp, Bell, Boxes, Cable, ChevronLeft, CircleHelp, Cpu, Gauge, Globe2, LayoutDashboard, Network, Plus, Server, Settings, ShieldCheck, Signal, Wifi } from 'lucide-react'
 
 const nodes = [
@@ -5,6 +6,29 @@ const nodes = [
   { name: 'Netherlands · Exit Node', location: 'Amsterdam', status: 'در انتظار اتصال' },
 ]
 const menu = [[LayoutDashboard,'داشبورد'],[Network,'توپولوژی شبکه'],[Server,'سرورها'],[Cable,'مدیریت تانل'],[ArrowDownUp,'انتقال پورت'],[Gauge,'تست مسیر'],[Activity,'مانیتورینگ'],[Boxes,'کلاستر'],[Settings,'تنظیمات']] as const
+
+type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
+
+function PlanSection() {
+ const [plan, setPlan] = useState<PlanState | null>(null)
+ const [failed, setFailed] = useState(false)
+ useEffect(() => {
+  let alive = true
+  fetch('/api/v1/plan').then(r => { if (!r.ok) throw new Error('plan unavailable'); return r.json() })
+   .then(data => { if (alive) setPlan(data as PlanState) })
+   .catch(() => { if (alive) setFailed(true) })
+  return () => { alive = false }
+ }, [])
+ const premium = plan?.tier === 'premium' && plan.license_status === 'active'
+ return <section className="plans">
+  <div className="plans-heading"><div><h3>نسخه و اشتراک</h3><span>یک نصب، دو سطح دسترسی؛ ارتقا بدون نصب مجدد</span></div><span className={premium ? 'plan-state premium-state' : 'plan-state'}>{plan ? (premium ? 'PREMIUM ACTIVE' : 'STANDARD ACTIVE') : (failed ? 'وضعیت نامشخص' : 'در حال بررسی')}</span></div>
+  <div className="plan-cards">
+   <article className={premium ? 'plan-card' : 'plan-card selected'}><div className="plan-card-top"><div><b>Standard</b><small>نسخه معمولی</small></div><span className="plan-price">رایگان</span></div><p>داشبورد و امکانات پایه مدیریت سرورها و تانل‌ها.</p><div className="plan-foot">{!premium && <span className="plan-check">✓ نسخه فعال فعلی</span>}<span>بدون نیاز به لایسنس</span></div></article>
+   <article className={premium ? 'plan-card premium-card selected' : 'plan-card premium-card'}><div className="plan-card-top"><div><b>Premium</b><small>نسخه حرفه‌ای</small></div><span className="plan-price">با لایسنس</span></div><p>قابلیت‌های پیشرفته مانند چندمسیره، Failover، انتقال پورت و مانیتورینگ حرفه‌ای.</p><div className="plan-foot">{premium ? <span className="plan-check">✓ لایسنس فعال</span> : <span className="locked-label">🔒 نیازمند لایسنس</span>}<span>{premium && plan?.expires_at ? 'اعتبار تا ' + new Date(plan.expires_at).toLocaleDateString('fa-IR') : 'فعال‌سازی از پنل مالک پس از تکمیل ورود امن'}</span></div></article>
+  </div>
+  {plan && <div className="install-id">شناسه نصب: <code>{plan.installation_id}</code></div>}
+ </section>
+}
 
 export default function App() {
  return <div className="shell">
@@ -17,6 +41,7 @@ export default function App() {
   </aside>
   <main className="main">
    <header className="topbar"><div><div className="crumb">مدیریت شبکه <ChevronLeft size={13}/> <b>داشبورد</b></div><h1>داشبورد شبکه</h1><p>نمای کلی زیرساخت و وضعیت ارتباط سرورها</p></div><div className="top-actions"><div className="status-pill"><span className="live-dot"/> سیستم آماده راه‌اندازی</div><button className="icon-btn"><Bell size={18}/></button><div className="avatar">MP</div></div></header>
+   <PlanSection />
    <section className="welcome"><div><span className="eyebrow">NETWORK OPERATIONS CENTER</span><h2>کنترل هوشمند، <em>ارتباط پایدار.</em></h2><p>سرورها را متصل کنید، مسیرها را بسازید و سلامت شبکه را از یک نقطه مدیریت کنید.</p><button className="primary"><Plus size={17}/> افزودن سرور جدید</button></div><div className="orb"><div className="orb-ring r1"/><div className="orb-ring r2"/><div className="orb-core"><Network size={34}/></div><span className="orb-node n1"><Server size={16}/></span><span className="orb-node n2"><Globe2 size={16}/></span><span className="orb-node n3"><Wifi size={16}/></span></div></section>
    <div className="section-head"><div><h3>وضعیت زیرساخت</h3><span>نمای لحظه‌ای منابع و ارتباطات</span></div><button className="outline"><Activity size={15}/> بروزرسانی وضعیت</button></div>
    <section className="stats">
