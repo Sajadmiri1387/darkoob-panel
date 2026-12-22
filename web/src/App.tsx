@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowDownUp, Bell, Cable, CheckCircle2, ChevronLeft, CircleHelp, Cpu, Globe2, LayoutDashboard, Menu, Network, Plus, Search, Server, Settings, ShieldCheck, Signal, X, RefreshCw, Trash2 } from 'lucide-react'
+import { Activity, ArrowDownUp, Bell, Cable, CheckCircle2, ChevronLeft, CircleHelp, Cpu, Globe2, LayoutDashboard, Menu, Network, Plus, Server, Settings, ShieldCheck, X, RefreshCw, Trash2 } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
