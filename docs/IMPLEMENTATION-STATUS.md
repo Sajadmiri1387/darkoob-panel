@@ -27,7 +27,8 @@ This document distinguishes persisted control-plane features from operations tha
 - Mutual TLS and automated node certificate rotation.
 - Windows/macOS Agent installers and cross-platform telemetry.
 - Tunnel engine adapters that validate, plan, apply, observe, health-check, and roll back real network configuration. Tunnel lifecycle controls currently manage endpoint-linked drafts only; they do not execute network changes.
-- Latency and packet-loss probes, and derived real-time bandwidth rates (current RX/TX values are cumulative counters, not Mbps).
+- Latency and packet-loss probes between nodes, active route verification, and tunnel-specific health checks.
+- Real-time bandwidth rates and historical traffic chart are now derived from successive Agent RX/TX counters; first samples correctly show no rate until a second sample is available.
 - Multi-path routing, automatic failover, route rollback guards, and cluster load balancing.
 - Port-forwarding rule lifecycle and firewall integration.
 - Production license issuer, renewal, revocation, offline grace policy, and customer account portal.
@@ -38,7 +39,8 @@ This document distinguishes persisted control-plane features from operations tha
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | /api/v1/summary | Persisted node/tunnel counts |
-| GET | /api/v1/metrics | Latest Agent CPU, RAM, and cumulative network counters per node |
+| GET | /api/v1/metrics | Latest Agent CPU, RAM, cumulative RX/TX counters, and measured rates derived from consecutive samples |
+| GET | /api/v1/metrics/history?range=1h\|24h\|7d | Bucketed measured RX/TX rate history across reporting nodes |
 | GET/PUT | /api/v1/settings | Read/update product display name |
 | GET/POST | /api/v1/nodes | List and register nodes |
 | PATCH/DELETE | /api/v1/nodes/{id} | Update or disable a node; delete revokes its agent credentials |
