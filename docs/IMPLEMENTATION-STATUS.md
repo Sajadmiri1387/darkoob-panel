@@ -4,6 +4,10 @@ This document distinguishes persisted control-plane features from operations tha
 
 ## Implemented in the current foundation
 
+- Dashboard infrastructure panels read the authenticated node and tunnel inventory; the dashboard, network view, and empty states do not seed or invent example servers, locations, routes, or health values. Registered nodes appear dynamically after creation/enrollment.
+- Server registration can issue a single-use 15-minute Agent enrollment token and expose a copy action in the UI.
+- Tunnel drafts can be associated with an explicit source node, destination node, and protocol port where applicable; tunnel inventory returns those endpoint records for the network view. GRE drafts do not require a TCP/UDP port.
+
 - Owner/admin session login with bcrypt password hashes and HttpOnly session cookie.
 - Role gate for administrative operations: only owner and admin sessions are accepted. The server-side API_TOKEN remains an emergency/bootstrap credential and must never be embedded in browser assets.
 - Single-use enrollment tokens with a 15-minute expiry; only SHA-256 token hashes are stored.
@@ -21,7 +25,7 @@ This document distinguishes persisted control-plane features from operations tha
 
 - Mutual TLS and automated node certificate rotation.
 - Windows/macOS Agent installers and cross-platform telemetry.
-- Tunnel engine adapters that validate, plan, apply, observe, health-check, and roll back real network configuration. Tunnel lifecycle controls currently manage drafts only; they do not execute network changes.
+- Tunnel engine adapters that validate, plan, apply, observe, health-check, and roll back real network configuration. Tunnel lifecycle controls currently manage endpoint-linked drafts only; they do not execute network changes.
 - Latency and packet-loss probes, and derived real-time bandwidth rates (current RX/TX values are cumulative counters, not Mbps).
 - Multi-path routing, automatic failover, route rollback guards, and cluster load balancing.
 - Port-forwarding rule lifecycle and firewall integration.
