@@ -1,62 +1,94 @@
 package api
 
 import (
-	"context"
-	"database/sql"
-	"encoding/json"
-	"net/http"
-	"strings"
-	"time"
+ "context"
+ "crypto/rand"
+ "crypto/sha256"
+ "database/sql"
+ "encoding/base64"
+ "encoding/hex"
+ "encoding/json"
+ "net/http"
+ "strings"
+ "time"
 )
 
 type Node struct {
-	ID string `json:"id"`
-	Name string `json:"name"`
-	OS string `json:"os"`
-	Arch string `json:"arch"`
-	Status string `json:"status"`
-	LastSeenAt time.Time `json:"last_seen_at"`
+ ID string `json:"id"`
+ Name string `json:"name"`
+ OS string `json:"os"`
+ Arch string `json:"arch"`
+ Status string `json:"status"`
+ LastSeenAt time.Time `json:"last_seen_at"`
 }
 type Server struct { db *sql.DB; token, corsOrigin string }
 
 func New(db *sql.DB, token, corsOrigin string) http.Handler {
-	s := &Server{db:db, token:token, corsOrigin:corsOrigin}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", s.health)
-	mux.HandleFunc("GET /api/v1/nodes", s.listNodes)
-	mux.HandleFunc("POST /api/v1/agent/heartbeat", s.heartbeat)
-	return s.cors(mux)
+ s:=&Server{db:db,token:token,corsOrigin:corsOrigin}
+ mux:=http.NewServeMux()
+ mux.HandleFunc("GET /healthz",s.health)
+ mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
+ mux.HandleFunc("POST /api/v1/enrollment-tokens",s.createEnrollmentToken)
+ mux.HandleFunc("POST /api/v1/agent/enroll",s.enrollAgent)
+ mux.HandleFunc("POST /api/v1/agent/heartbeat",s.heartbeat)
+ return s.cors(mux)
 }
-func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	ctx,cancel:=context.WithTimeout(r.Context(),2*time.Second); defer cancel()
-	if err:=s.db.PingContext(ctx); err!=nil { writeJSON(w,http.StatusServiceUnavailable,map[string]any{"ok":false,"database":"unavailable"}); return }
-	writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"mahdieh-panel-api","database":"connected","version":"0.2.0"})
+func (s *Server) health(w http.ResponseWriter,r *http.Request) {
+ ctx,cancel:=context.WithTimeout(r.Context(),2*time.Second); defer cancel()
+ if err:=s.db.PingContext(ctx); err!=nil {writeJSON(w,http.StatusServiceUnavailable,map[string]any{"ok":false,"database":"unavailable"});return}
+ writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"mahdieh-panel-api","database":"connected","version":"0.3.0"})
 }
-func (s *Server) listNodes(w http.ResponseWriter, r *http.Request) {
-	if !s.authorized(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
-	rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),status,last_seen_at FROM nodes ORDER BY name`)
-	if err!=nil { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"}); return }
-	defer rows.Close()
-	items:=make([]Node,0)
-	for rows.Next() { var n Node; var seen sql.NullTime; if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen); err!=nil { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"}); return }; if seen.Valid {n.LastSeenAt=seen.Time}; items=append(items,n) }
-	if err:=rows.Err(); err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return}
-	writeJSON(w,http.StatusOK,map[string]any{"items":items})
+func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
+ if !s.authorizedAdmin(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),status,last_seen_at FROM nodes ORDER BY name`)
+ if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"});return}; defer rows.Close()
+ items:=make([]Node,0)
+ for rows.Next(){var n Node;var seen sql.NullTime;if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return};if seen.Valid{n.LastSeenAt=seen.Time};items=append(items,n)}
+ if err:=rows.Err();err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return}
+ writeJSON(w,http.StatusOK,map[string]any{"items":items})
 }
-func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
-	if !s.authorized(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
-	var n Node
-	if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1<<20)).Decode(&n); err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"}); return }
-	n.ID=strings.TrimSpace(n.ID); n.Name=strings.TrimSpace(n.Name)
-	if n.ID=="" || n.Name=="" { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node id and name are required"}); return }
-	n.Status="online"; n.LastSeenAt=time.Now().UTC()
-	_,err:=s.db.ExecContext(r.Context(),`INSERT INTO nodes(id,name,os,architecture,status,last_seen_at) VALUES($1,$2,$3,$4,'online',now())
-ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,os=EXCLUDED.os,architecture=EXCLUDED.architecture,status='online',last_seen_at=now()`,n.ID,n.Name,n.OS,n.Arch)
-	if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save node heartbeat"});return}
-	writeJSON(w,http.StatusAccepted,map[string]string{"status":"accepted"})
+func (s *Server) createEnrollmentToken(w http.ResponseWriter,r *http.Request) {
+ if !s.authorizedAdmin(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ raw,err:=randomToken();if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not generate token"});return}
+ expires:=time.Now().UTC().Add(15*time.Minute)
+ _,err=s.db.ExecContext(r.Context(),`INSERT INTO enrollment_tokens(token_hash,expires_at) VALUES($1,$2)`,hashToken(raw),expires)
+ if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save enrollment token"});return}
+ writeJSON(w,http.StatusCreated,map[string]any{"token":raw,"expires_at":expires,"uses":1,"warning":"Store this token securely; it will not be shown again."})
 }
-func (s *Server) authorized(r *http.Request) bool { return r.Header.Get("Authorization")=="Bearer "+s.token }
-func (s *Server) cors(next http.Handler) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin",s.corsOrigin); w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type"); w.Header().Set("Access-Control-Allow-Methods","GET, POST, OPTIONS")
-	if r.Method==http.MethodOptions { w.WriteHeader(http.StatusNoContent); return }; next.ServeHTTP(w,r)
-})}
-func writeJSON(w http.ResponseWriter,status int,v any) { w.Header().Set("Content-Type","application/json"); w.WriteHeader(status); _=json.NewEncoder(w).Encode(v) }
+func (s *Server) enrollAgent(w http.ResponseWriter,r *http.Request) {
+ var req struct{Token string `json:"token"`;ID string `json:"id"`;Name string `json:"name"`;OS string `json:"os"`;Arch string `json:"arch"`}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1<<20)).Decode(&req);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
+ req.ID=strings.TrimSpace(req.ID);req.Name=strings.TrimSpace(req.Name)
+ if req.Token==""||req.ID==""||req.Name==""{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"token, id and name are required"});return}
+ nodeToken,err:=randomToken();if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not issue node credential"});return}
+ tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"database error"});return};defer tx.Rollback()
+ var tokenID int64
+ err=tx.QueryRowContext(r.Context(),`SELECT id FROM enrollment_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,hashToken(req.Token)).Scan(&tokenID)
+ if err==sql.ErrNoRows{writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"invalid, expired, or already-used enrollment token"});return}
+ if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not validate enrollment token"});return}
+ _,err=tx.ExecContext(r.Context(),`INSERT INTO nodes(id,name,os,architecture,status,last_seen_at) VALUES($1,$2,$3,$4,'online',now()) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,os=EXCLUDED.os,architecture=EXCLUDED.architecture,status='online',last_seen_at=now()`,req.ID,req.Name,req.OS,req.Arch)
+ if err==nil{_,err=tx.ExecContext(r.Context(),`INSERT INTO agent_tokens(node_id,token_hash) VALUES($1,$2)`,req.ID,hashToken(nodeToken))}
+ if err==nil{_,err=tx.ExecContext(r.Context(),`UPDATE enrollment_tokens SET used_at=now() WHERE id=$1`,tokenID)}
+ if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not complete enrollment"});return}
+ if err=tx.Commit();err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not commit enrollment"});return}
+ writeJSON(w,http.StatusCreated,map[string]string{"node_token":nodeToken,"status":"enrolled","warning":"Save this credential securely; it cannot be retrieved again."})
+}
+func (s *Server) heartbeat(w http.ResponseWriter,r *http.Request) {
+ token:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")
+ if token==""||token==r.Header.Get("Authorization")||!s.authorizedAgent(r.Context(),token){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ var n Node
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1<<20)).Decode(&n);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
+ n.ID=strings.TrimSpace(n.ID);n.Name=strings.TrimSpace(n.Name)
+ if n.ID==""||n.Name==""{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node id and name are required"});return}
+ n.Status="online";n.LastSeenAt=time.Now().UTC()
+ result,err:=s.db.ExecContext(r.Context(),`UPDATE nodes SET name=$1,os=$2,architecture=$3,status='online',last_seen_at=now() WHERE id=$4 AND EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$4 AND token_hash=$5 AND revoked_at IS NULL)`,n.Name,n.OS,n.Arch,n.ID,hashToken(token))
+ if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save heartbeat"});return}
+ count,_:=result.RowsAffected();if count==0{writeJSON(w,http.StatusForbidden,map[string]string{"error":"credential does not belong to this node"});return}
+ writeJSON(w,http.StatusAccepted,map[string]string{"status":"accepted"})
+}
+func (s *Server) authorizedAgent(ctx context.Context,token string)bool{var ok bool;err:=s.db.QueryRowContext(ctx,`SELECT EXISTS(SELECT 1 FROM agent_tokens WHERE token_hash=$1 AND revoked_at IS NULL)`,hashToken(token)).Scan(&ok);return err==nil&&ok}
+func (s *Server) authorizedAdmin(r *http.Request)bool{return r.Header.Get("Authorization")=="Bearer "+s.token}
+func randomToken()(string,error){b:=make([]byte,32);if _,err:=rand.Read(b);err!=nil{return "",err};return base64.RawURLEncoding.EncodeToString(b),nil}
+func hashToken(token string)string{sum:=sha256.Sum256([]byte(token));return hex.EncodeToString(sum[:])}
+func (s *Server) cors(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Access-Control-Allow-Origin",s.corsOrigin);w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type");w.Header().Set("Access-Control-Allow-Methods","GET, POST, OPTIONS");if r.Method==http.MethodOptions{w.WriteHeader(http.StatusNoContent);return};next.ServeHTTP(w,r)})}
+func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_=json.NewEncoder(w).Encode(v)}
