@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Darkoob mark</title>
+  <defs>
+    <linearGradient id="g" x1="18" y1="12" x2="108" y2="116" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d8e6eb"/><stop offset="1" stop-color="#7895a2"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="118" height="118" rx="34" fill="#202a30" stroke="#526873" stroke-width="3"/>
+  <path d="M75 19 96 40 84 49 108 57 81 65 76 91 61 108 48 89 29 82 44 66 40 48 57 53Z" fill="url(#g)"/>
+  <path d="m76 19 9 23 23 15-27 8-5 26-15 17-3-31 13-22-9-20Z" fill="#9db4be"/>
+  <path d="m81 58 34-4-25 16Z" fill="#d9e5e9"/>
+  <circle cx="69" cy="47" r="4.5" fill="#172126"/>
+  <path d="m45 82-21 25 31-13" fill="#7895a2"/>
+  <path d="m62 109 10 5 5-11" fill="none" stroke="#d8e6eb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
