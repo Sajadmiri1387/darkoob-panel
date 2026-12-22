@@ -64,7 +64,7 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
  writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"darkoob-panel-api","database":"connected","version":"0.5.0"})
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedRead(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
  rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at,COALESCE(host(public_address),''),COALESCE(agent_version,'') FROM nodes WHERE status<>'disabled' ORDER BY name`)
  if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"});return}; defer rows.Close()
  items:=make([]Node,0)
@@ -73,7 +73,7 @@ func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  writeJSON(w,http.StatusOK,map[string]any{"items":items})
 }
 func (s *Server) createEnrollmentToken(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedOperator(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
  var req struct { NodeID string `json:"node_id"` }
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node_id is required"});return}
  req.NodeID=strings.TrimSpace(req.NodeID)
