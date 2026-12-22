@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, History, BarChart3, Zap } from 'lucide-react'
+import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, UserRound, History, BarChart3, Zap } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
@@ -143,6 +143,69 @@ function TunnelManager(){
  {items.length===0?<div className="empty-chart"><b>هنوز تانلی تعریف نشده است</b><span>پس از انتخاب دو سرور و ذخیره پیش‌نویس، مسیر اینجا نمایش داده می‌شود.</span></div>:items.map(t=><div className="tunnel-item" key={t.id}><div className="node"><div className="node-icon"><Cable size={20}/></div><div className="node-info"><b>{t.name}</b><span>{t.engine} · {t.id}</span><small>{(t.endpoints||[]).map((ep:any)=>ep.node_name+' · '+(ep.side==='local'?'مبدأ':'مقصد')+(ep.port?' · '+ep.port:'')).join('  ←  ')}</small></div><span className="tag">{t.status==='draft'?'پیش‌نویس':t.status}</span>{t.status==='draft'&&<><button className="edit-icon" type="button" title="ویرایش پیش‌نویس" onClick={()=>beginEdit(t)}><Pencil size={15}/></button><button className="danger-icon" type="button" title="حذف پیش‌نویس" onClick={()=>void removeDraft(t.id)}><Trash2 size={15}/></button></>}</div>{editing===t.id&&<form className="tunnel-edit-form" onSubmit={saveDraft}><label>نام تانل<input value={editName} onChange={e=>setEditName(e.target.value)} required/></label><label>تنظیمات JSON<textarea value={editConfig} onChange={e=>setEditConfig(e.target.value)} rows={7} spellCheck={false}/></label><div><button className="primary" type="submit" disabled={busy}>{busy?'در حال ذخیره…':'ذخیره پیش‌نویس'}</button><button className="outline" type="button" onClick={()=>setEditing(null)}>انصراف</button></div></form>}</div>)}
  <p className="account-hint">وضعیت فعلی این رکورد «پیش‌نویس» است. اعمال واقعی تنظیمات شبکه فقط پس از تکمیل و تأیید آداپتور امن موتور تونل امکان‌پذیر خواهد بود.</p></section>
 }
+
+function UsersPanel(){
+ const [items,setItems]=useState<any[]>([]);
+ const [email,setEmail]=useState('');
+ const [password,setPassword]=useState('');
+ const [role,setRole]=useState('operator');
+ const [msg,setMsg]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [editRole,setEditRole]=useState<Record<string,string>>({});
+ async function load(){
+  try{
+   const r=await fetch('/api/v1/users',{credentials:'include'});
+   const d=await r.json();
+   if(!r.ok)throw new Error(d.error||'فقط مالک پنل اجازه مدیریت کاربران را دارد.');
+   setItems(d.items||[]);setMsg('');
+  }catch(e){setMsg(e instanceof Error?e.message:'خطا در دریافت کاربران')}
+ }
+ useEffect(()=>{void load()},[]);
+ async function create(e:React.FormEvent){
+  e.preventDefault();setBusy(true);
+  try{
+   const r=await fetch('/api/v1/users',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,role})});
+   const d=await r.json();if(!r.ok)throw new Error(d.error||'ساخت کاربر ناموفق بود');
+   setEmail('');setPassword('');setMsg('کاربر جدید ساخته شد.');await load();
+  }catch(e){setMsg(e instanceof Error?e.message:'خطا')}finally{setBusy(false)}
+ }
+ async function saveRole(id:string){
+  const next=editRole[id];if(!next)return;setBusy(true);
+  try{
+   const r=await fetch('/api/v1/users/'+encodeURIComponent(id),{method:'PATCH',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:next})});
+   const d=r.status===204?{}:await r.json();if(!r.ok)throw new Error(d.error||'تغییر نقش ناموفق بود');
+   setMsg('نقش کاربر به‌روزرسانی شد.');await load();
+  }catch(e){setMsg(e instanceof Error?e.message:'خطا')}finally{setBusy(false)}
+ }
+ async function remove(id:string,userEmail:string){
+  if(!window.confirm('دسترسی '+userEmail+' حذف و نشست‌های او باطل شود؟'))return;
+  try{
+   const r=await fetch('/api/v1/users/'+encodeURIComponent(id),{method:'DELETE',credentials:'include'});
+   if(!r.ok){const d=await r.json();throw new Error(d.error||'حذف کاربر ناموفق بود')}
+   setMsg('کاربر حذف شد و نشست‌هایش باطل شدند.');await load();
+  }catch(e){setMsg(e instanceof Error?e.message:'خطا')}
+ }
+ return <section className="panel users-panel">
+  <div className="panel-head"><div><h3>مدیریت کاربران و نقش‌ها</h3><span>ایجاد حساب‌های مدیریتی با سطح دسترسی مشخص</span></div><button className="outline" type="button" onClick={()=>void load()}><RefreshCw size={14}/> بروزرسانی</button></div>
+  <form className="node-create-form users-create-form" onSubmit={create}>
+   <label>ایمیل کاربر<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="admin@example.com" required/></label>
+   <label>رمز عبور اولیه<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={14} placeholder="حداقل ۱۴ نویسه" required/></label>
+   <label>نقش<select value={role} onChange={e=>setRole(e.target.value)}><option value="admin">مدیر · دسترسی کامل</option><option value="operator">اپراتور · مدیریت سرورها و تانل‌ها</option><option value="viewer">مشاهده‌گر · فقط خواندن</option></select></label>
+   <button className="primary" type="submit" disabled={busy||password.length<14}><Plus size={15}/> ایجاد کاربر</button>
+  </form>
+  {msg&&<p className="account-message">{msg}</p>}
+  <div className="node-manager-head"><b>حساب‌های ثبت‌شده ({items.length})</b></div>
+  {items.length===0?<div className="empty-chart"><b>کاربری برای نمایش وجود ندارد</b><span>در صورت داشتن نقش مالک، اولین حساب مدیریتی را ایجاد کن.</span></div>:items.map(u=><div className="user-row" key={u.id}>
+   <div className="user-row-icon"><UserRound size={18}/></div>
+   <div className="user-row-main"><b>{u.email}</b><small>{u.role==='owner'?'مالک اصلی':u.role==='admin'?'مدیر':u.role==='operator'?'اپراتور':'مشاهده‌گر'} · {new Date(u.created_at).toLocaleDateString('fa-IR')}</small></div>
+   {u.role==='owner'?<span className="tag">مالک</span>:<>
+    <select aria-label={'نقش '+u.email} value={editRole[u.id]||u.role} onChange={e=>setEditRole(v=>({...v,[u.id]:e.target.value}))}><option value="admin">مدیر</option><option value="operator">اپراتور</option><option value="viewer">مشاهده‌گر</option></select>
+    <button className="outline" type="button" disabled={busy||!editRole[u.id]||editRole[u.id]===u.role} onClick={()=>void saveRole(u.id)}>ذخیره نقش</button>
+    <button className="danger-icon" type="button" title="حذف کاربر" onClick={()=>void remove(u.id,u.email)}><Trash2 size={15}/></button>
+   </>}
+  </div>)}
+ </section>
+}
 function EventLog(){
  const [items,setItems]=useState<any[]>([]);const [message,setMessage]=useState('در حال دریافت رویدادها…');const [busy,setBusy]=useState(false);
  async function load(){setBusy(true);try{const r=await fetch('/api/v1/events',{credentials:'include'});if(!r.ok)throw new Error(r.status===401?'برای مشاهده رویدادها وارد حساب مدیر شوید.':'دریافت رویدادها ناموفق بود.');const d=await r.json();setItems(d.items||[]);setMessage((d.items||[]).length?'':'هنوز رویدادی ثبت نشده است.')}catch(e){setMessage(e instanceof Error?e.message:'خطای ارتباط با API')}finally{setBusy(false)}}
@@ -184,13 +247,14 @@ export default function App() {
  const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
- const faItems=[['overview','داشبورد',LayoutDashboard],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
- const enLabels=['Dashboard','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
+ const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const enLabels=['Dashboard','Users','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
  const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
  function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
  function PageContent(){
   switch(active){
+   case 'users':return <><div className="dk-page-title"><div><span>ACCESS CONTROL / ۰۸</span><h2>مدیریت کاربران</h2><p>ایجاد حساب، تخصیص نقش و لغو دسترسی‌ها</p></div></div><UsersPanel/></>
    case 'topology':return <><div className="dk-page-title"><div><span>NETWORK MAP / ۰۱</span><h2>نقشه شبکه</h2><p>نمای مفهومی مسیرهای ورودی و خروجی زیرساخت</p></div><button className="dk-quiet" onClick={()=>go('servers')}>مدیریت گره‌ها <ChevronLeft size={16}/></button></div><NetworkTopology onAdd={()=>go('servers')}/></>
    case 'servers':return <><div className="dk-page-title"><div><span>INFRASTRUCTURE / ۰۲</span><h2>سرورها</h2><p>ثبت گره‌ها، اتصال Agent و مشاهده سلامت منابع</p></div></div><section className="dk-surface"><NodeInventory/></section></>
    case 'tunnels':return <><div className="dk-page-title"><div><span>CONNECTIVITY / ۰۳</span><h2>تانل‌ها</h2><p>مدیریت پیش‌نویس‌ها و پیکربندی ارتباط بین گره‌ها</p></div></div><TunnelManager/></>
