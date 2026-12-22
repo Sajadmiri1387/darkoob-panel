@@ -805,3 +805,15 @@ button.outline:hover,.outline:hover{background:#c7f36b16!important;border-color:
  .ref-rail nav button{height:58px!important;min-height:58px!important}
 }
 @media(prefers-reduced-motion:reduce){.lane i{animation:none!important}}
+
+/* Keep the new right-rail shell aligned in both interface directions */
+.ops-app[dir="ltr"] .ops-header.ref-header{left:248px!important;right:0!important}
+.ops-app[dir="ltr"] .ops-main{margin:0!important}
+.ops-app[dir="ltr"] .ops-rail.ref-rail{left:auto!important;right:auto!important;grid-column:2!important;border-right:1px solid #2b3338!important;border-left:0!important}
+.ops-app[dir="ltr"] .ref-user{direction:ltr}
+.ops-app[dir="ltr"] .ref-hero-copy{text-align:left}
+@media(max-width:900px){
+ .ops-app[dir="ltr"] .ops-header.ref-header{left:0!important;right:0!important}
+ .ops-app[dir="ltr"] .ops-rail.ref-rail{left:0!important;right:auto!important;transform:translateX(-110%)!important}
+ .ops-app[dir="ltr"] .ops-rail.ref-rail.is-open{transform:translateX(0)!important}
+}
