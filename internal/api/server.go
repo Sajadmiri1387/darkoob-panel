@@ -70,11 +70,17 @@ func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
 }
 func (s *Server) createEnrollmentToken(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ var req struct { NodeID string `json:"node_id"` }
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node_id is required"});return}
+ req.NodeID=strings.TrimSpace(req.NodeID)
+ if req.NodeID==""{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node_id is required"});return}
+ var exists bool
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM nodes WHERE id=$1 AND status<>'disabled')`,req.NodeID).Scan(&exists);err!=nil||!exists{writeJSON(w,http.StatusNotFound,map[string]string{"error":"active node not found"});return}
  raw,err:=randomToken();if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not generate token"});return}
  expires:=time.Now().UTC().Add(15*time.Minute)
- _,err=s.db.ExecContext(r.Context(),`INSERT INTO enrollment_tokens(token_hash,expires_at) VALUES($1,$2)`,hashToken(raw),expires)
+ _,err=s.db.ExecContext(r.Context(),`INSERT INTO enrollment_tokens(token_hash,node_id,expires_at) VALUES($1,$2,$3)`,hashToken(raw),req.NodeID,expires)
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save enrollment token"});return}
- writeJSON(w,http.StatusCreated,map[string]any{"token":raw,"expires_at":expires,"uses":1,"warning":"Store this token securely; it will not be shown again."})
+ writeJSON(w,http.StatusCreated,map[string]any{"token":raw,"node_id":req.NodeID,"expires_at":expires,"uses":1,"warning":"This one-time token is scoped to the selected node. Store it securely; it will not be shown again."})
 }
 func (s *Server) enrollAgent(w http.ResponseWriter,r *http.Request) {
  var req struct{Token string `json:"token"`;ID string `json:"id"`;Name string `json:"name"`;OS string `json:"os"`;Arch string `json:"arch"`}
@@ -84,7 +90,7 @@ func (s *Server) enrollAgent(w http.ResponseWriter,r *http.Request) {
  nodeToken,err:=randomToken();if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not issue node credential"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var tokenID int64
- err=tx.QueryRowContext(r.Context(),`SELECT id FROM enrollment_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,hashToken(req.Token)).Scan(&tokenID)
+ err=tx.QueryRowContext(r.Context(),`SELECT id FROM enrollment_tokens WHERE token_hash=$1 AND node_id=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,hashToken(req.Token)).Scan(&tokenID,req.ID)
  if err==sql.ErrNoRows{writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"invalid, expired, or already-used enrollment token"});return}
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not validate enrollment token"});return}
  _,err=tx.ExecContext(r.Context(),`INSERT INTO nodes(id,name,os,architecture,status,last_seen_at) VALUES($1,$2,$3,$4,'online',now()) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,os=EXCLUDED.os,architecture=EXCLUDED.architecture,status='online',last_seen_at=now()`,req.ID,req.Name,req.OS,req.Arch)
