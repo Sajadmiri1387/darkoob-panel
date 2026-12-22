@@ -152,11 +152,14 @@ export function SettingsPanel({onSaved}:{onSaved:(name:string)=>void}){
 
 export default function App() {
  const [mobileOpen,setMobileOpen]=useState(false)
+ const [language,setLanguage]=useState<'fa'|'en'>('fa')
  const [active,setActive]=useState(()=>window.location.hash.replace('#/','')||'overview')
  const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
- const items=[['overview','داشبورد',LayoutDashboard],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const faItems=[['overview','داشبورد',LayoutDashboard],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const enLabels=['Dashboard','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
+ const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
  function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
  function PageContent(){
@@ -176,9 +179,9 @@ export default function App() {
    </div>
   }
  }
- return <div className="ops-app" dir="rtl">
+ return <div className="ops-app" dir={language==='fa'?'rtl':'ltr'} lang={language}>
    {mobileOpen&&<button className="ops-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
-   <header className="ops-header ref-header"><div className="ref-user"><span className="ref-avatar">سج</span><div><b>سید محمد سجاد</b><small>مدیر ارشد</small></div></div><div className="ref-top-actions"><button className="ops-icon-button" type="button" aria-label="مشاهده رویدادها" title="مشاهده رویدادها" onClick={()=>go('events')}><Bell size={19}/><i/></button><span className="ref-moon">☾</span><span className="ref-language">🇮🇷 فارسی⌄</span><div className="ref-search">جستجو در پنل... <span>⌕</span></div><button className="ref-menu-glyph" type="button" aria-label="باز کردن منو" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(v=>!v)}>☰</button></div></header>
+   <header className="ops-header ref-header"><div className="ref-user"><span className="ref-avatar">سج</span><div><b>سید محمد سجاد</b><small>{language==='fa'?'مدیر ارشد':'Administrator'}</small></div></div><div className="ref-top-actions"><button className="ops-icon-button" type="button" aria-label="مشاهده رویدادها" title="مشاهده رویدادها" onClick={()=>go('events')}><Bell size={19}/><i/></button><span className="ref-moon">☾</span><button className="ref-language" type="button" aria-label="تغییر زبان / Change language" aria-pressed={language==='en'} onClick={()=>setLanguage(v=>v==='fa'?'en':'fa')}>{language==='fa'?'🇮🇷 فارسی · EN':'🇬🇧 English · FA'}⌄</button><div className="ref-search">{language==='fa'?'جستجو در پنل...':'Search dashboard...'} <span>⌕</span></div><button className="ref-menu-glyph" type="button" aria-label="باز کردن منو" aria-expanded={mobileOpen} onClick={()=>setMobileOpen(v=>!v)}>☰</button></div></header>
    <div className="ops-body">
     <aside className={'ops-rail ref-rail '+(mobileOpen?'is-open':'')}><div className="ref-brand"><img src={import.meta.env.BASE_URL+'darkoob-mark.svg'} alt="دارکوب"/><div><b>{productName}</b><small>Darkoob Panel</small></div></div><nav>{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'active':''} title={label}><Icon size={20}/><span>{label}</span>{active===id&&<i/>}</button>)}</nav><section className="ref-promo"><Zap size={32}/><b>ارتباط پایدار، سرعت بالا</b><p>با دارکوب همیشه آنلاین باشید</p><button onClick={()=>go('plans')}>اطلاعات بیشتر <ChevronLeft size={15}/></button></section></aside>
     <main className="ops-main">
