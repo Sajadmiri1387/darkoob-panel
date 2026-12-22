@@ -604,3 +604,35 @@ button.outline:hover,.outline:hover{background:#c7f36b16!important;border-color:
   .ref-chart .traffic-empty{height:145px!important;min-height:145px!important}
   .ref-system-content{flex-wrap:wrap}
 }
+
+/* Readability and unified violet accent */
+:root{--amber:#a78bc4!important}
+.ref-language{display:inline-flex!important;align-items:center;justify-content:center;min-height:42px;padding:0 15px!important;border:1px solid #443650!important;border-radius:12px!important;background:#211a2b!important;color:#e5d8f0!important;font-size:13px!important;font-weight:650!important;cursor:pointer!important}
+.ref-language:hover,.ref-language:focus-visible{border-color:#9b7bb6!important;outline:2px solid #9b7bb633;outline-offset:2px}
+.ref-top-actions .ops-icon-button i{background:#a78bc4!important;box-shadow:0 0 7px #a78bc455!important}
+.ops-app .topology-state,.ops-app .tag,.ops-app .locked-label,.ops-app .event-severity{border-color:#4b3b58!important;background:#211a2b!important;color:#cbb9d8!important}
+.ops-app .topology-state{font-size:11px!important}
+.ops-app .topology-state i,.ops-app .node-info i,.ops-app .event-mark.warning,.ops-app .event-mark.error{background:#a78bc4!important;box-shadow:0 0 7px #a78bc455!important}
+.ops-app .ref-dashboard .stat-top,.ops-app .ref-card-title b{font-size:14px!important;line-height:1.7}
+.ops-app .ref-dashboard .stat-foot,.ops-app .ref-info-row,.ops-app .ref-checks,.ops-app .node-info span,.ops-app .node-info b,.ops-app .event-copy span,.ops-app .event-row time,.ops-app .event-severity{font-size:12px!important;line-height:1.8!important}
+.ops-app .ref-card-title{margin-bottom:16px}
+.ops-app .empty-chart b,.ops-app .traffic-empty-copy b{font-size:14px!important}
+.ops-app .empty-chart span,.ops-app .traffic-empty-copy span{font-size:12px!important;line-height:1.9}
+.ops-app .topology-legend,.ops-app .topology-legend small{font-size:11px!important;line-height:1.8}
+.ops-app .topo-node b{font-size:11px!important}
+.ops-app .topo-node span,.ops-app .topo-node small{font-size:9px!important}
+.ops-app .route-chip{font-size:10px!important}
+.ops-app .node-manager-head>b,.ops-app .node-manager .outline,.ops-app .node-edit-form label,.ops-app .account-form label,.ops-app .account-message,.ops-app .account-hint{font-size:12px!important;line-height:1.8}
+.ops-app .ref-promo p{font-size:11px!important;line-height:1.8}
+.ops-app .ref-hero-copy p{font-size:14px!important;line-height:1.9}
+.ops-app .ref-hero-copy h2{font-size:clamp(23px,2vw,32px)!important;line-height:1.5}
+.ops-app .ref-dashboard .stat strong{font-size:27px!important}
+.ops-app .ref-dashboard .stat-icon{background:#30243c!important;color:#c3a9dc!important}
+.ops-app .ref-dashboard .mini-bar{background:#a78bc4!important}
+.ops-app .ref-rail nav button{font-size:14px!important;min-height:54px}
+.ops-app .ref-rail nav button.active{background:#30243d!important;border-color:#665477!important;box-shadow:inset -3px 0 #b29ac8!important}
+.ops-app .ref-primary,.ops-app .ref-promo button{background:#574078!important;border-color:#715a91!important}
+.ops-app .ref-system .ref-ring{border-color:#a78bc4!important;border-left-color:#665477!important}
+.ops-app .ref-system .ref-checks i,.ops-app .ref-map .legend-blue,.ops-app .ref-map .legend-green{background:#a78bc4!important;box-shadow:0 0 7px #a78bc455!important}
+@media(max-width:900px){.ops-app .ref-dashboard .stat-top,.ops-app .ref-card-title b{font-size:13px!important}.ops-app .ref-dashboard .stat-foot,.ops-app .ref-info-row,.ops-app .ref-checks{font-size:11px!important}.ops-app .ref-language{min-height:38px;padding:0 9px!important;font-size:11px!important}}
+@media(max-width:680px){.ops-app .ref-dashboard .stat-top{font-size:11px!important}.ops-app .ref-dashboard .stat-foot,.ops-app .ref-info-row,.ops-app .ref-checks,.ops-app .empty-chart span,.ops-app .traffic-empty-copy span{font-size:11px!important}.ops-app .ref-hero-copy p{font-size:12px!important}}
