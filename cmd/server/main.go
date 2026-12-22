@@ -78,8 +78,12 @@ CREATE INDEX IF NOT EXISTS idx_nodes_last_seen ON nodes(last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tunnels_status ON tunnels(status);
 `
-	_, err := db.ExecContext(ctx, migration)
-	return err
+	for _, statement := range strings.Split(migration, ";") {
+		statement = strings.TrimSpace(statement)
+		if statement == "" { continue }
+		if _, err := db.ExecContext(ctx, statement); err != nil { return err }
+	}
+	return nil
 }
 
 func env(key, fallback string) string {
