@@ -131,15 +131,24 @@ function TunnelManager(){
  return <section className="panel tunnel-manager"><div className="panel-head"><div><h3>مدیریت تانل‌ها</h3><span>ثبت و نگهداری پیش‌نویس کانفیگ‌ها</span></div></div><form className="tunnel-create-form" onSubmit={create}><label>نام تانل<input value={name} onChange={e=>setName(e.target.value)} placeholder="IR to NL" required/></label><label>موتور<select value={engine} onChange={e=>setEngine(e.target.value)}><option value="tcp-forward">TCP Forward · Standard</option><option value="wireguard">WireGuard · Premium</option><option value="gre">GRE · Premium</option><option value="frp">FRP · Premium</option><option value="backhaul">Backhaul · Premium</option></select></label><button className="primary"><Plus size={15}/> ذخیره پیش‌نویس</button></form>{msg&&<p className="account-message">{msg}</p>}<div className="node-manager-head"><b>تانل‌ها ({items.length})</b><button className="outline" type="button" onClick={()=>void load()}><RefreshCw size={14}/> بروزرسانی</button></div>{items.map(t=><div className="node" key={t.id}><div className="node-icon"><Cable size={20}/></div><div className="node-info"><b>{t.name}</b><span>{t.engine} · {t.id}</span></div><span className="tag">{t.status==='draft'?'پیش‌نویس':t.status}</span></div>)}<p className="account-hint">ذخیره پیش‌نویس، تنظیمات را ثبت می‌کند و هنوز موتور شبکه را اجرا نمی‌کند. اجرای واقعی پس از تکمیل آداپتورهای Agent فعال می‌شود.</p></section>
 }
 
-export default function App() {
+export default function SettingsPanel({onSaved}:{onSaved:(name:string)=>void}){
+ const [name,setName]=useState('پنل دارکوب');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
+ useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(async r=>{if(!r.ok)throw new Error();return r.json()}).then(d=>setName(d.product_name||'پنل دارکوب')).catch(()=>setMessage('برای مشاهده و ویرایش تنظیمات وارد حساب مدیر شوید.'))},[]);
+ async function save(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage('');try{const r=await fetch('/api/v1/settings',{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({product_name:name})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ذخیره تنظیمات ناموفق بود');setName(d.product_name);onSaved(d.product_name);setMessage('نام محصول با موفقیت ذخیره شد.')}catch(err){setMessage(err instanceof Error?err.message:'خطا')}finally{setBusy(false)}}
+ return <section className="panel settings-panel"><div className="panel-head"><div><h3>هویت محصول</h3><span>نام قابل ویرایش پنل در همین نصب</span></div><Settings size={20}/></div><form className="account-form" onSubmit={save}><label>نام نمایشی محصول<input maxLength={48} value={name} onChange={e=>setName(e.target.value)} placeholder="پنل دارکوب" required/></label><button className="primary" type="submit" disabled={busy}>{busy?'در حال ذخیره…':'ذخیره نام محصول'}</button></form>{message&&<p className="account-message">{message}</p>}<small className="account-hint">نام مخزن و مسیر نصب مستقل از این مقدار باقی می‌ماند.</small></section>
+}
+
+function App() {
  const [mobileOpen,setMobileOpen] = useState(false)
  const [active,setActive] = useState('overview')
+ const [productName,setProductName] = useState('پنل دارکوب')
+ useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  const items=[['overview','نمای کلی',LayoutDashboard],['topology','توپولوژی',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
  function go(id:string){setActive(id);setMobileOpen(false);document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'})}
  return <div className="app-frame" dir="rtl">
   {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
   <aside className={mobileOpen?'sidebar sidebar-open':'sidebar'}>
-   <div className="brand"><div className="brand-mark"><Network size={25}/></div><div><b>DARKOOB</b><span>TUNNEL CONTROL PLATFORM</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
+   <div className="brand"><div className="brand-mark"><Network size={25}/></div><div><b>{productName}</b><span>DARKOOB CONTROL PLATFORM</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
    <div className="workspace"><span className="live-dot"/> فضای مدیریت <ChevronLeft size={15}/></div>
    <div className="nav-label">منوی اصلی</div>
    <nav>{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'active':''}><Icon size={19}/><span>{label}</span>{active===id&&<i/>}</button>)}</nav>
@@ -158,7 +167,7 @@ export default function App() {
    <div className="content-grid"><section className="panel"><div className="panel-head"><div><h3>سرورهای شبکه</h3><span>وضعیت واقعی سرورها و Agentهای متصل</span></div><button className="text-btn">مشاهده همه <ChevronLeft size={16}/></button></div><NodeInventory/></section><section className="panel"><div className="panel-head"><div><h3>کیفیت ارتباط</h3><span>شاخص‌های سلامت لینک</span></div><Signal size={20}/></div><div className="empty-chart"><div className="chart-icon"><Activity size={27}/></div><b>داده‌ای برای نمایش وجود ندارد</b><span>پس از اتصال Agentها، پینگ، Packet Loss و کیفیت مسیر در این بخش نمایش داده می‌شود.</span></div></section></div>
    <div id="plans" className="anchor-section"><PlanSection/><AccountLicenseSection/></div>
    <div id="tunnels" className="anchor-section"><TunnelManager/></div>
-   <div id="settings" className="anchor-section feature-placeholder"><div className="placeholder-icon"><Settings/></div><div><b>تنظیمات پنل</b><span>تنظیمات عمومی و هویت محصول در مرحله بعد اضافه می‌شود.</span></div><span className="tag">در حال توسعه</span></div>
+   <div id="settings" className="anchor-section"><SettingsPanel onSaved={setProductName}/></div>
    <footer><span>DARKOOB PANEL <i>·</i> NETWORK CONTROL</span><span><Cpu size={15}/> زیرساخت مدیریت یکپارچه</span></footer>
   </main>
  </div>
