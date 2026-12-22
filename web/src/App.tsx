@@ -5,7 +5,6 @@ const nodes = [
   { name: 'Iran · Edge Node', location: 'Tehran', status: 'در انتظار اتصال' },
   { name: 'Netherlands · Exit Node', location: 'Amsterdam', status: 'در انتظار اتصال' },
 ]
-const menu = [[LayoutDashboard,'داشبورد'],[Network,'توپولوژی شبکه'],[Server,'سرورها'],[Cable,'مدیریت تانل'],[ArrowDownUp,'انتقال پورت'],[Gauge,'تست مسیر'],[Activity,'مانیتورینگ'],[Boxes,'کلاستر'],[Settings,'تنظیمات']] as const
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
