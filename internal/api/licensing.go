@@ -109,7 +109,7 @@ func (s *Server) activateLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expiresAt := time.Unix(payload.ExpiresAt, 0).UTC()
-	_, err := s.db.ExecContext(r.Context(), `UPDATE panel_license SET license_id=$1, license_payload=$2::jsonb, license_signature=$3, expires_at=$4, activated_at=now() WHERE singleton=true`, payload.LicenseID, string(payloadBytes), signature, expiresAt)
+	_, err := s.db.ExecContext(r.Context(), `UPDATE panel_license SET license_id=$1, license_payload=$2, license_signature=$3, expires_at=$4, activated_at=now() WHERE singleton=true`, payload.LicenseID, payloadBytes, signature, expiresAt)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not activate license"})
 		return
