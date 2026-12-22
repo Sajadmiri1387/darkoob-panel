@@ -7,7 +7,6 @@ import (
 )
 
 func (s *Server) getSettings(w http.ResponseWriter,r *http.Request){
- if !s.authorizedAdmin(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
  var name string
  if err:=s.db.QueryRowContext(r.Context(),"SELECT product_name FROM panel_settings WHERE singleton=true").Scan(&name);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load settings"});return}
  writeJSON(w,http.StatusOK,map[string]any{"product_name":name})
