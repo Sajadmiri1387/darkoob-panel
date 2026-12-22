@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 export DEBIAN_FRONTEND=noninteractive
-REPO="https://github.com/Sajadmiri1387/mahdieh-panel.git"
+REPO="https://github.com/Sajadmiri1387/darkoob-panel.git"
 APP="/opt/darkoob-panel"; ETC="/etc/darkoob-panel"; DB="darkoob_panel"; DBUSER="darkoob_panel"; PORT=8080
 fail(){ echo "[خطا] $*" >&2; exit 1; }
 ask(){ local v; read -r -p "$1" v; printf '%s' "$v"; }
@@ -11,6 +11,7 @@ ask(){ local v; read -r -p "$1" v; printf '%s' "$v"; }
 . /etc/os-release
 [[ "$ID" == ubuntu && ( "$VERSION_ID" == 22.04 || "$VERSION_ID" == 24.04 ) ]] || fail "فقط Ubuntu 22.04 و 24.04 پشتیبانی می‌شود."
 command -v systemctl >/dev/null || fail "systemd لازم است."
+if command -v caddy >/dev/null 2>&1 || [[ -s /etc/caddy/Caddyfile ]]; then fail "Caddy از قبل نصب یا پیکربندی شده است؛ برای جلوگیری از بازنویسی تنظیمات سایت‌های دیگر، ابتدا آن را بررسی کنید."; fi
 [[ ! -e "$ETC/panel.env" && ! -e "$APP" ]] || fail "نصب قبلی یا مسیر موجود شناسایی شد؛ برای حفظ اطلاعات متوقف شد."
 echo "=== نصب پنل مرکزی دارکوب ==="
 echo "این نصب‌کننده Agent نصب نمی‌کند."
@@ -66,8 +67,10 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /usr/local/bin/darkoob-pane
 cd "$APP/web"; npm install --no-audit --no-fund; npm run build
 [[ -s dist/index.html ]] || fail "ساخت رابط وب ناموفق بود."
 systemctl enable --now postgresql
-su - postgres -c "psql -v ON_ERROR_STOP=1 -c \"DO \\\$\\\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$DBUSER') THEN CREATE ROLE $DBUSER LOGIN PASSWORD '$DBPASS'; ELSE ALTER ROLE $DBUSER WITH LOGIN PASSWORD '$DBPASS'; END IF; END \\\$\\\$;\""
-if ! su - postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='$DB'\"" | grep -q 1; then su - postgres -c "createdb -O '$DBUSER' '$DB'"; fi
+if su - postgres -c "psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname='$DBUSER'\"" | grep -q 1; then fail "نقش دیتابیس از قبل وجود دارد؛ نصب برای حفظ اطلاعات قبلی متوقف شد."; fi
+if su - postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='$DB'\"" | grep -q 1; then fail "پایگاه داده از قبل وجود دارد؛ نصب برای حفظ اطلاعات قبلی متوقف شد."; fi
+su - postgres -c "psql -v ON_ERROR_STOP=1 -c \"CREATE ROLE $DBUSER LOGIN PASSWORD '$DBPASS';\""
+su - postgres -c "createdb -O '$DBUSER' '$DB'"
 id darkoob >/dev/null 2>&1 || useradd --system --home /var/lib/darkoob-panel --create-home --shell /usr/sbin/nologin darkoob
 install -d -o root -g darkoob -m 0750 "$ETC"
 cat >"$ETC/panel.env" <<EOF
