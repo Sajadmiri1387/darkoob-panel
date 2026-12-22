@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Server) latestMetrics(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
+ if !s.authorizedRead(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
  rows,err:=s.db.QueryContext(r.Context(),"SELECT DISTINCT ON (m.node_id) m.node_id,m.cpu_percent,m.memory_total_bytes,m.memory_used_bytes,m.network_rx_bytes,m.network_tx_bytes,m.recorded_at FROM node_metrics m JOIN nodes n ON n.id=m.node_id WHERE n.status<>'disabled' ORDER BY m.node_id,m.recorded_at DESC")
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load metrics"});return}
  defer rows.Close()
