@@ -15,7 +15,7 @@ command -v sha256sum >/dev/null || { echo "sha256sum is required" >&2; exit 1; }
 
 arch="$(uname -m)"
 case "$arch" in x86_64|amd64) asset="darkoob-agent-linux-amd64";; aarch64|arm64) asset="darkoob-agent-linux-arm64";; *) echo "Unsupported CPU architecture: $arch" >&2; exit 1;; esac
-base="https://github.com/Sajadmiri1387/mahdieh-panel/releases/latest/download"
+base="https://github.com/Sajadmiri1387/darkoob-panel/releases/latest/download"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL "$base/$asset" -o "$tmp/$asset"
