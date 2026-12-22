@@ -12,7 +12,7 @@ import (
 
  "golang.org/x/crypto/bcrypt"
 
-	"github.com/Sajadmiri1387/mahdieh-panel/internal/api"
+	"github.com/Sajadmiri1387/darkoob-panel/internal/api"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
