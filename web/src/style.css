@@ -636,3 +636,16 @@ button.outline:hover,.outline:hover{background:#c7f36b16!important;border-color:
 .ops-app .ref-system .ref-checks i,.ops-app .ref-map .legend-blue,.ops-app .ref-map .legend-green{background:#a78bc4!important;box-shadow:0 0 7px #a78bc455!important}
 @media(max-width:900px){.ops-app .ref-dashboard .stat-top,.ops-app .ref-card-title b{font-size:13px!important}.ops-app .ref-dashboard .stat-foot,.ops-app .ref-info-row,.ops-app .ref-checks{font-size:11px!important}.ops-app .ref-language{min-height:38px;padding:0 9px!important;font-size:11px!important}}
 @media(max-width:680px){.ops-app .ref-dashboard .stat-top{font-size:11px!important}.ops-app .ref-dashboard .stat-foot,.ops-app .ref-info-row,.ops-app .ref-checks,.ops-app .empty-chart span,.ops-app .traffic-empty-copy span{font-size:11px!important}.ops-app .ref-hero-copy p{font-size:12px!important}}
+
+/* Mirror the shell when English is selected */
+.ops-app[dir="ltr"] .ops-header.ref-header{right:0!important;left:260px!important}
+.ops-app[dir="ltr"] .ops-rail.ref-rail{left:0!important;right:auto!important;border-left:0!important;border-right:1px solid #29243a!important}
+.ops-app[dir="ltr"] .ops-main{margin-left:260px!important;margin-right:0!important}
+.ops-app[dir="ltr"] .ref-hero-copy{text-align:left;margin-left:auto;margin-right:0}
+.ops-app[dir="ltr"] .ref-rail nav button{text-align:left}
+@media(max-width:900px){
+ .ops-app[dir="ltr"] .ops-header.ref-header{left:0!important;right:0!important}
+ .ops-app[dir="ltr"] .ops-main{margin:0!important}
+ .ops-app[dir="ltr"] .ops-rail.ref-rail{left:0!important;right:auto!important;transform:translateX(-110%)!important}
+ .ops-app[dir="ltr"] .ops-rail.ref-rail.is-open{transform:translateX(0)!important}
+}
