@@ -127,11 +127,11 @@ export default function App() {
  return <div className="app-frame" dir="rtl">
   {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
   <aside className={mobileOpen?'sidebar sidebar-open':'sidebar'}>
-   <div className="brand"><div className="brand-mark"><Network size={25}/></div><div><b>MAHDIEH</b><span>NETWORK PLATFORM</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
+   <div className="brand"><div className="brand-mark"><Network size={25}/></div><div><b>DARKOOB</b><span>TUNNEL CONTROL PLATFORM</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
    <div className="workspace"><span className="live-dot"/> فضای مدیریت <ChevronLeft size={15}/></div>
    <div className="nav-label">منوی اصلی</div>
    <nav>{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'active':''}><Icon size={19}/><span>{label}</span>{active===id&&<i/>}</button>)}</nav>
-   <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={19}/><div><b>امنیت زیرساخت</b><small>کنترل دسترسی پنل</small></div></div><div className="profile"><div className="avatar">MP</div><div><b>مدیر سیستم</b><small>Control Plane</small></div><CircleHelp size={18}/></div></div>
+   <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={19}/><div><b>امنیت زیرساخت</b><small>کنترل دسترسی پنل</small></div></div><div className="profile"><div className="avatar">DK</div><div><b>مدیر پنل دارکوب</b><small>Darkoob Control Plane</small></div><CircleHelp size={18}/></div></div>
   </aside>
   <main className="main">
    <header className="topbar"><div className="topbar-title"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu/></button><div><div className="crumb">پنل مدیریت <ChevronLeft size={14}/> <b>داشبورد</b></div><h1>داشبورد شبکه</h1><p>همه‌چیز برای مدیریت هوشمند ارتباطات، در یک نگاه.</p></div></div><div className="top-actions"><div className="search-box"><Search size={17}/><span>جستجو در پنل</span><kbd>⌘ K</kbd></div><div className="status-pill"><span className="live-dot"/> سیستم آماده راه‌اندازی</div><button className="icon-btn" aria-label="اعلان‌ها"><Bell size={19}/></button></div></header>
