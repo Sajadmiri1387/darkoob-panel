@@ -21,6 +21,8 @@ type Node struct {
  Arch string `json:"arch"`
  Status string `json:"status"`
  LastSeenAt time.Time `json:"last_seen_at"`
+ PublicAddress string `json:"public_address"`
+ AgentVersion string `json:"agent_version"`
 }
 type Server struct { db *sql.DB; token, corsOrigin string; secureCookie bool }
 
@@ -57,10 +59,10 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at FROM nodes WHERE status<>'disabled' ORDER BY name`)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at,COALESCE(host(public_address),''),COALESCE(agent_version,'') FROM nodes WHERE status<>'disabled' ORDER BY name`)
  if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"});return}; defer rows.Close()
  items:=make([]Node,0)
- for rows.Next(){var n Node;var seen sql.NullTime;if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return};if seen.Valid{n.LastSeenAt=seen.Time};items=append(items,n)}
+ for rows.Next(){var n Node;var seen sql.NullTime;if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen,&n.PublicAddress,&n.AgentVersion);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return};if seen.Valid{n.LastSeenAt=seen.Time};items=append(items,n)}
  if err:=rows.Err();err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return}
  writeJSON(w,http.StatusOK,map[string]any{"items":items})
 }
