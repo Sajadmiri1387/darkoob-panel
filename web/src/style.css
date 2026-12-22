@@ -1012,3 +1012,15 @@ button,input,select,textarea{font:inherit}
  .ref-dashboard .stat{padding:9px!important}
 }
 @media(prefers-reduced-motion:reduce){.ops-app *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.ops-header.ref-header{left:0!important;right:0!important;width:100%!important}
+.ops-app[dir="ltr"] .ops-body{grid-template-columns:254px minmax(0,1fr)!important}
+.ops-app[dir="ltr"] .ops-rail.ref-rail{grid-column:1!important;grid-row:1!important;border-left:0!important;border-right:1px solid #24213b!important}
+.ops-app[dir="ltr"] .ops-main{grid-column:2!important;grid-row:1!important;margin:0!important}
+.ops-app[dir="ltr"] .ref-rail nav button{text-align:left;direction:ltr}
+.ops-app[dir="ltr"] .ref-rail nav button i{left:0;right:auto}
+@media(max-width:900px){
+ .ops-app[dir="ltr"] .ops-body{display:block!important}
+ .ops-app[dir="ltr"] .ops-rail.ref-rail{grid-column:auto!important;grid-row:auto!important}
+ .ops-app[dir="ltr"] .ops-main{grid-column:auto!important;grid-row:auto!important}
+}
