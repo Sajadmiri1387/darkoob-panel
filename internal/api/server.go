@@ -27,6 +27,8 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  s:=&Server{db:db,token:token,corsOrigin:corsOrigin}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",s.health)
+ mux.HandleFunc("GET /api/v1/plan",s.getPlan)
+ mux.HandleFunc("POST /api/v1/license/activate",s.activateLicense)
  mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
  mux.HandleFunc("POST /api/v1/enrollment-tokens",s.createEnrollmentToken)
  mux.HandleFunc("POST /api/v1/agent/enroll",s.enrollAgent)
