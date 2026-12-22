@@ -30,6 +30,60 @@ function PlanSection() {
  </section>
 }
 
+
+type SessionUser = { email: string; role: string }
+
+function AccountLicenseSection() {
+ const [user,setUser] = useState<SessionUser | null>(null)
+ const [email,setEmail] = useState('')
+ const [password,setPassword] = useState('')
+ const [license,setLicense] = useState('')
+ const [message,setMessage] = useState('')
+ const [busy,setBusy] = useState(false)
+ useEffect(() => {
+  fetch('/api/v1/auth/me',{credentials:'include'}).then(async r => { if(!r.ok) return null; return r.json() })
+   .then(data => { if(data?.user) setUser(data.user as SessionUser) }).catch(() => {})
+ },[])
+ async function login(e: React.FormEvent) {
+  e.preventDefault(); setBusy(true); setMessage('')
+  try {
+   const r=await fetch('/api/v1/auth/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})})
+   const data=await r.json()
+   if(!r.ok) throw new Error(data.error || 'ورود ناموفق بود')
+   setUser(data.user); setPassword(''); setMessage('ورود با موفقیت انجام شد.')
+  } catch(err) { setMessage(err instanceof Error ? err.message : 'خطا در ورود') }
+  finally { setBusy(false) }
+ }
+ async function activate(e: React.FormEvent) {
+  e.preventDefault(); setBusy(true); setMessage('')
+  try {
+   const r=await fetch('/api/v1/license/activate',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({license})})
+   const data=await r.json()
+   if(!r.ok) throw new Error(data.error || 'فعال‌سازی ناموفق بود')
+   setMessage('لایسنس پریمیوم فعال شد. صفحه را تازه‌سازی کن.')
+   setLicense('')
+  } catch(err) { setMessage(err instanceof Error ? err.message : 'خطا در فعال‌سازی') }
+  finally { setBusy(false) }
+ }
+ async function logout() {
+  await fetch('/api/v1/auth/logout',{method:'POST',credentials:'include'})
+  setUser(null); setMessage('از حساب خارج شدی.')
+ }
+ return <section className="account-panel">
+  <div className="plans-heading"><div><h3>مدیریت حساب و لایسنس</h3><span>ورود مالک پنل و فعال‌سازی Premium</span></div>{user && <span className="plan-state premium-state">وارد شده</span>}</div>
+  {!user ? <form className="account-form" onSubmit={login}>
+   <label>ایمیل مالک<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} placeholder="owner@example.com" required /></label>
+   <label>رمز عبور<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="رمز عبور مالک" required /></label>
+   <button className="primary" type="submit" disabled={busy}>{busy ? 'در حال بررسی…' : 'ورود مدیر'}</button>
+  </form> : <div className="account-form">
+   <div className="account-user"><b>{user.email}</b><span>{user.role}</span><button className="outline" type="button" onClick={logout}>خروج</button></div>
+   <form onSubmit={activate}><label>کد لایسنس پریمیوم<input value={license} onChange={e=>setLicense(e.target.value)} placeholder="payload.signature" required /></label><button className="primary" type="submit" disabled={busy || !license.trim()}>{busy ? 'در حال فعال‌سازی…' : 'فعال‌سازی Premium'}</button></form>
+  </div>}
+  {message && <p className="account-message">{message}</p>}
+  <small className="account-hint">برای ساخت حساب مالک، متغیرهای OWNER_EMAIL و OWNER_PASSWORD را هنگام اولین اجرای API تنظیم کن. رمز عبور حداقل ۱۴ کاراکتر باشد.</small>
+ </section>
+}
+
 export default function App() {
  return <div className="shell">
   <aside className="sidebar">
@@ -42,6 +96,7 @@ export default function App() {
   <main className="main">
    <header className="topbar"><div><div className="crumb">مدیریت شبکه <ChevronLeft size={13}/> <b>داشبورد</b></div><h1>داشبورد شبکه</h1><p>نمای کلی زیرساخت و وضعیت ارتباط سرورها</p></div><div className="top-actions"><div className="status-pill"><span className="live-dot"/> سیستم آماده راه‌اندازی</div><button className="icon-btn"><Bell size={18}/></button><div className="avatar">MP</div></div></header>
    <PlanSection />
+   <AccountLicenseSection />
    <section className="welcome"><div><span className="eyebrow">NETWORK OPERATIONS CENTER</span><h2>کنترل هوشمند، <em>ارتباط پایدار.</em></h2><p>سرورها را متصل کنید، مسیرها را بسازید و سلامت شبکه را از یک نقطه مدیریت کنید.</p><button className="primary"><Plus size={17}/> افزودن سرور جدید</button></div><div className="orb"><div className="orb-ring r1"/><div className="orb-ring r2"/><div className="orb-core"><Network size={34}/></div><span className="orb-node n1"><Server size={16}/></span><span className="orb-node n2"><Globe2 size={16}/></span><span className="orb-node n3"><Wifi size={16}/></span></div></section>
    <div className="section-head"><div><h3>وضعیت زیرساخت</h3><span>نمای لحظه‌ای منابع و ارتباطات</span></div><button className="outline"><Activity size={15}/> بروزرسانی وضعیت</button></div>
    <section className="stats">
