@@ -2,11 +2,9 @@ package api
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -128,8 +126,6 @@ func verifyLicense(payload, signature []byte) bool {
 	if err != nil || len(publicKey) != ed25519.PublicKeySize || len(signature) != ed25519.SignatureSize || len(payload) == 0 {
 		return false
 	}
-	digest := sha256.Sum256(payload)
-	return ed25519.Verify(ed25519.PublicKey(publicKey), digest[:], signature) || ed25519.Verify(ed25519.PublicKey(publicKey), payload, signature)
+	return ed25519.Verify(ed25519.PublicKey(publicKey), payload, signature)
 }
 
-var _ = errors.New
