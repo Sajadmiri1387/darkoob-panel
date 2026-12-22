@@ -38,6 +38,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("PATCH /api/v1/nodes/{id}",s.updateNode)
  mux.HandleFunc("DELETE /api/v1/nodes/{id}",s.deleteNode)
  mux.HandleFunc("GET /api/v1/summary",s.summary)
+ mux.HandleFunc("GET /api/v1/metrics",s.latestMetrics)
  mux.HandleFunc("GET /api/v1/events",s.listEvents)
  mux.HandleFunc("GET /api/v1/tunnels",s.listTunnels)
  mux.HandleFunc("POST /api/v1/tunnels",s.createTunnel)
@@ -89,14 +90,19 @@ func (s *Server) enrollAgent(w http.ResponseWriter,r *http.Request) {
 func (s *Server) heartbeat(w http.ResponseWriter,r *http.Request) {
  token:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")
  if token==""||token==r.Header.Get("Authorization")||!s.authorizedAgent(r.Context(),token){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
- var n Node
+ var n struct {
+  ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`
+  CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`
+  NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`
+ }
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1<<20)).Decode(&n);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
  n.ID=strings.TrimSpace(n.ID);n.Name=strings.TrimSpace(n.Name)
- if n.ID==""||n.Name==""{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node id and name are required"});return}
- n.Status="online";n.LastSeenAt=time.Now().UTC()
- result,err:=s.db.ExecContext(r.Context(),`UPDATE nodes SET name=$1,os=$2,architecture=$3,status='online',last_seen_at=now() WHERE id=$4 AND EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$4 AND token_hash=$5 AND revoked_at IS NULL)`,n.Name,n.OS,n.Arch,n.ID,hashToken(token))
+ if n.ID==""||n.Name==""||n.CPUPercent<0||n.CPUPercent>100{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid node identity or telemetry values"});return}
+ result,err:=s.db.ExecContext(r.Context(),`UPDATE nodes SET name=$1,os=$2,architecture=$3,agent_version=NULLIF($4,''),status='online',last_seen_at=now() WHERE id=$5 AND EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$5 AND token_hash=$6 AND revoked_at IS NULL)`,n.Name,n.OS,n.Arch,n.AgentVersion,n.ID,hashToken(token))
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save heartbeat"});return}
  count,_:=result.RowsAffected();if count==0{writeJSON(w,http.StatusForbidden,map[string]string{"error":"credential does not belong to this node"});return}
+ _,err=s.db.ExecContext(r.Context(),`INSERT INTO node_metrics(node_id,cpu_percent,memory_total_bytes,memory_used_bytes,network_rx_bytes,network_tx_bytes,recorded_at) VALUES($1,$2,$3,$4,$5,$6,now())`,n.ID,n.CPUPercent,n.MemoryTotal,n.MemoryUsed,n.NetworkRX,n.NetworkTX)
+ if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save node telemetry"});return}
  writeJSON(w,http.StatusAccepted,map[string]string{"status":"accepted"})
 }
 func (s *Server) authorizedAgent(ctx context.Context,token string)bool{var ok bool;err:=s.db.QueryRowContext(ctx,`SELECT EXISTS(SELECT 1 FROM agent_tokens WHERE token_hash=$1 AND revoked_at IS NULL)`,hashToken(token)).Scan(&ok);return err==nil&&ok}
