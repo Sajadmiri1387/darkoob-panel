@@ -32,7 +32,7 @@ func main() {
   issued,err:=enroll(client,apiURL,enrollment,info);if err!=nil{log.Fatalf("enrollment failed: %v",err)}
   token=issued
   if err:=os.MkdirAll(filepath.Dir(tokenFile),0700);err!=nil{log.Fatalf("create token directory: %v",err)}
-  if err:=os.WriteFile(tokenFile,[]byte(token+"\\n"),0600);err!=nil{log.Fatalf("persist Agent credential: %v",err)}
+  if err:=os.WriteFile(tokenFile,[]byte(token+"\n"),0600);err!=nil{log.Fatalf("persist Agent credential: %v",err)}
   log.Print("Agent enrolled and credential stored securely for future restarts.")
  }
  ticker:=time.NewTicker(20*time.Second);defer ticker.Stop()
