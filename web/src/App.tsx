@@ -16,17 +16,17 @@ function PlanSection() {
   let alive = true
   fetch('/api/v1/plan').then(r => { if (!r.ok) throw new Error('plan unavailable'); return r.json() })
    .then(data => { if (alive) setPlan(data as PlanState) })
-   .catch(() => { if (alive) setFailed(true) })
+   .catch(() => { if (alive) { if (import.meta.env.VITE_STATIC_PREVIEW === 'true') setPlan({ tier: 'standard', license_status: 'preview', installation_id: 'preview-only', features: [] }); else setFailed(true) } })
   return () => { alive = false }
  }, [])
  const premium = plan?.tier === 'premium' && plan.license_status === 'active'
  return <section className="plans">
-  <div className="plans-heading"><div><h3>نسخه و اشتراک</h3><span>یک نصب، دو سطح دسترسی؛ ارتقا بدون نصب مجدد</span></div><span className={premium ? 'plan-state premium-state' : 'plan-state'}>{plan ? (premium ? 'PREMIUM ACTIVE' : 'STANDARD ACTIVE') : (failed ? 'وضعیت نامشخص' : 'در حال بررسی')}</span></div>
+  <div className="plans-heading"><div><h3>نسخه و اشتراک</h3><span>یک نصب، دو سطح دسترسی؛ ارتقا بدون نصب مجدد</span></div><span className={premium ? 'plan-state premium-state' : 'plan-state'}>{plan ? (plan.license_status === 'preview' ? 'STATIC PREVIEW' : premium ? 'PREMIUM ACTIVE' : 'STANDARD ACTIVE') : (failed ? 'وضعیت نامشخص' : 'در حال بررسی')}</span></div>
   <div className="plan-cards">
    <article className={premium ? 'plan-card' : 'plan-card selected'}><div className="plan-card-top"><div><b>Standard</b><small>نسخه معمولی</small></div><span className="plan-price">رایگان</span></div><p>داشبورد و امکانات پایه مدیریت سرورها و تانل‌ها.</p><div className="plan-foot">{!premium && <span className="plan-check">✓ نسخه فعال فعلی</span>}<span>بدون نیاز به لایسنس</span></div></article>
    <article className={premium ? 'plan-card premium-card selected' : 'plan-card premium-card'}><div className="plan-card-top"><div><b>Premium</b><small>نسخه حرفه‌ای</small></div><span className="plan-price">با لایسنس</span></div><p>قابلیت‌های پیشرفته مانند چندمسیره، Failover، انتقال پورت و مانیتورینگ حرفه‌ای.</p><div className="plan-foot">{premium ? <span className="plan-check">✓ لایسنس فعال</span> : <span className="locked-label">🔒 نیازمند لایسنس</span>}<span>{premium && plan?.expires_at ? 'اعتبار تا ' + new Date(plan.expires_at).toLocaleDateString('fa-IR') : 'فعال‌سازی از پنل مالک پس از تکمیل ورود امن'}</span></div></article>
   </div>
-  {plan && <div className="install-id">شناسه نصب: <code>{plan.installation_id}</code></div>}
+  {plan && plan.license_status !== 'preview' && <div className="install-id">شناسه نصب: <code>{plan.installation_id}</code></div>}{plan?.license_status === 'preview' && <div className="install-id">این فقط پیش‌نمایش ظاهری است؛ به سرور و دیتابیس واقعی متصل نیست.</div>}
  </section>
 }
 
