@@ -9,6 +9,9 @@ This document distinguishes persisted control-plane features from operations tha
 - Single-use enrollment tokens with a 15-minute expiry; only SHA-256 token hashes are stored.
 - Per-node bearer credentials; only credential hashes are stored by the control plane.
 - Agent heartbeat and node inventory persisted in PostgreSQL.
+- Linux Agent telemetry collection for CPU utilization, RAM usage, and cumulative RX/TX byte counters; latest samples are persisted and exposed to the authenticated dashboard.
+- Checksum-verified Linux amd64/arm64 Agent release workflow and a restricted systemd installer; the first release still requires publishing a version tag.
+- Editable product display name persisted per installation through owner/admin settings.
 - Node registration, metadata update, disable operation, and credential revocation.
 - Stale heartbeat display as offline after 90 seconds.
 - Summary counts, recent event log API, and persistent tunnel draft records.
@@ -17,9 +20,9 @@ This document distinguishes persisted control-plane features from operations tha
 ## Not yet implemented
 
 - Mutual TLS and automated node certificate rotation.
-- Production installer/service manager and secure local secret storage for the Agent.
+- Windows/macOS Agent installers and cross-platform telemetry.
 - Tunnel engine adapters that validate, plan, apply, observe, health-check, and roll back real network configuration.
-- Live bandwidth, CPU, memory, latency, packet-loss, and interface telemetry.
+- Latency and packet-loss probes, and derived real-time bandwidth rates (current RX/TX values are cumulative counters, not Mbps).
 - Multi-path routing, automatic failover, route rollback guards, and cluster load balancing.
 - Port-forwarding rule lifecycle and firewall integration.
 - Production license issuer, renewal, revocation, offline grace policy, and customer account portal.
@@ -39,6 +42,10 @@ This document distinguishes persisted control-plane features from operations tha
 | GET/POST | /api/v1/tunnels | List or save tunnel drafts |
 | GET | /api/v1/plan | Current entitlements |
 | POST | /api/v1/license/activate | Activate a signed license |
+
+## Agent deployment status
+
+The installer requires systemd, HTTPS access to the API, curl, and sha256sum. It downloads the latest GitHub Release and verifies SHA-256 before installation. Agent bearer credentials are stored with restrictive file permissions and reused after restart. These credentials are not mTLS certificates.
 
 ## Tunnel draft safety
 
