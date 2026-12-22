@@ -48,6 +48,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("DELETE /api/v1/nodes/{id}",s.deleteNode)
  mux.HandleFunc("GET /api/v1/summary",s.summary)
  mux.HandleFunc("GET /api/v1/metrics",s.latestMetrics)
+ mux.HandleFunc("GET /api/v1/metrics/history",s.metricsHistory)
  mux.HandleFunc("GET /api/v1/events",s.listEvents)
  mux.HandleFunc("GET /api/v1/tunnels",s.listTunnels)
  mux.HandleFunc("POST /api/v1/tunnels",s.createTunnel)
