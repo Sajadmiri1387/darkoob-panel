@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+ "golang.org/x/crypto/bcrypt"
+
 	"github.com/Sajadmiri1387/mahdieh-panel/internal/api"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -34,6 +36,7 @@ func main() {
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil { log.Fatalf("database unavailable: %v", err) }
 	if err := migrate(ctx, db); err != nil { log.Fatalf("database migration failed: %v", err) }
+	if err := ensureOwner(ctx, db, env("OWNER_EMAIL", ""), env("OWNER_PASSWORD", "")); err != nil { log.Fatalf("owner bootstrap failed: %v", err) }
 
 	handler := api.New(db, token, env("CORS_ORIGIN", "http://localhost:5173"))
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5*time.Second, ReadTimeout: 10*time.Second, WriteTimeout: 15*time.Second, IdleTimeout: 60*time.Second}
@@ -81,6 +84,15 @@ CREATE TABLE IF NOT EXISTS enrollment_tokens (id BIGSERIAL PRIMARY KEY, token_ha
 CREATE INDEX IF NOT EXISTS idx_enrollment_tokens_expiry ON enrollment_tokens(expires_at);
 CREATE TABLE IF NOT EXISTS agent_tokens (id BIGSERIAL PRIMARY KEY, node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, revoked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_agent_tokens_node ON agent_tokens(node_id);
+CREATE TABLE IF NOT EXISTS admin_sessions (
+ id BIGSERIAL PRIMARY KEY,
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ token_hash TEXT NOT NULL UNIQUE,
+ expires_at TIMESTAMPTZ NOT NULL,
+ revoked_at TIMESTAMPTZ,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_user ON admin_sessions(user_id);
 CREATE TABLE IF NOT EXISTS panel_license (
  singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton=true),
  installation_id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -103,4 +115,17 @@ INSERT INTO panel_license(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTH
 func env(key, fallback string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" { return v }
 	return fallback
+}
+
+
+func ensureOwner(ctx context.Context, db *sql.DB, email, password string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" && password == "" { return nil }
+	if email == "" || len(password) < 14 {
+		return errors.New("set both OWNER_EMAIL and OWNER_PASSWORD; password must be at least 14 characters")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil { return err }
+	_, err = db.ExecContext(ctx, `INSERT INTO users(email,password_hash,role) VALUES($1,$2,'owner') ON CONFLICT(email) DO NOTHING`, email, string(hash))
+	return err
 }
