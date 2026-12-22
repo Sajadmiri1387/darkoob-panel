@@ -1,0 +1,15 @@
+# secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+data/
+ /bin/
+ /dist/
+web/node_modules/
+web/dist/
+.vscode/
+.idea/
+.DS_Store
