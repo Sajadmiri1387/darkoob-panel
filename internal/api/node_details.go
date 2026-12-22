@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) getNodeDetails(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
+ if !s.authorizedRead(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
  id:=r.PathValue("id")
  var name,osName,arch,status,agentVersion string
  var address sql.NullString
