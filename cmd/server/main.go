@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS panel_license (
  activated_at TIMESTAMPTZ
 );
 INSERT INTO panel_license(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTHING;
+CREATE TABLE IF NOT EXISTS panel_settings (singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK(singleton=true),product_name TEXT NOT NULL DEFAULT 'پنل دارکوب',updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {
 		statement = strings.TrimSpace(statement)
