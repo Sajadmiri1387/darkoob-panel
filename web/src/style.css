@@ -1133,3 +1133,14 @@ button,input,select,textarea{font:inherit}
 .rx-dot{background:#52b8ff}.tx-dot{background:#a78bfa}
 .traffic-chart-legend small{margin-inline-start:auto;color:var(--muted,#a69bb4)}
 @media(max-width:600px){.bandwidth-summary{gap:8px}.bandwidth-summary article{padding:12px}.traffic-chart-head{align-items:flex-start;flex-direction:column}.traffic-ranges{width:100%}.traffic-ranges button{flex:1}.traffic-chart-legend small{width:100%;margin:0}}
+
+
+/* Compact Darkoob identity mark beside the editable product name */
+.ref-brand{justify-content:flex-start!important;gap:12px!important;padding:10px 12px!important;direction:rtl!important}
+.ref-brand img{display:block!important;flex:0 0 48px!important;width:48px!important;height:48px!important;max-width:48px!important;object-fit:contain!important;border-radius:14px!important;filter:drop-shadow(0 3px 8px #0005)}
+.ref-brand>div{display:block!important;min-width:0!important;text-align:right!important}
+.ref-brand b{font-size:17px!important;font-weight:850!important;line-height:1.5!important;color:#edf3f5!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.ref-brand small{display:block!important;margin-top:1px!important;font-size:10px!important;letter-spacing:.08em!important;color:#8fa3ad!important}
+.ops-app[dir="ltr"] .ref-brand{direction:ltr!important}
+.ops-app[dir="ltr"] .ref-brand>div{text-align:left!important}
+@media(max-width:900px){.ref-brand img{width:46px!important;height:46px!important;flex-basis:46px!important}.ref-brand b{font-size:16px!important}}
