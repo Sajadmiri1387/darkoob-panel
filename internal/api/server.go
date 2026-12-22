@@ -53,7 +53,7 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),status,last_seen_at FROM nodes ORDER BY name`)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at FROM nodes WHERE status<>'disabled' ORDER BY name`)
  if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"});return}; defer rows.Close()
  items:=make([]Node,0)
  for rows.Next(){var n Node;var seen sql.NullTime;if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return};if seen.Valid{n.LastSeenAt=seen.Time};items=append(items,n)}
