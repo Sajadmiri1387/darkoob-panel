@@ -10,7 +10,14 @@ import (
 )
 
 type nodeCreateRequest struct { ID string `json:"id"`; Name string `json:"name"`; PublicAddress string `json:"public_address"` }
-type tunnelCreateRequest struct { Name string `json:"name"`; Engine string `json:"engine"`; Config json.RawMessage `json:"config"` }
+type tunnelCreateRequest struct {
+ Name string `json:"name"`
+ Engine string `json:"engine"`
+ Config json.RawMessage `json:"config"`
+ SourceNodeID string `json:"source_node_id"`
+ DestinationNodeID string `json:"destination_node_id"`
+ Port int `json:"port"`
+}
 
 func (s *Server) createNode(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
@@ -70,10 +77,13 @@ func (s *Server) listEvents(w http.ResponseWriter,r *http.Request) {
 
 func (s *Server) listTunnels(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
- rows,e:=s.db.QueryContext(r.Context(),"SELECT id::text,name,engine,status,config,created_at,updated_at FROM tunnels ORDER BY created_at DESC")
+ rows,e:=s.db.QueryContext(r.Context(),`SELECT t.id::text,t.name,t.engine,t.status,t.config,t.created_at,t.updated_at,
+ COALESCE((SELECT json_agg(json_build_object('node_id',e.node_id,'node_name',n.name,'side',e.side,'address',host(e.address),'port',e.port) ORDER BY e.side) FROM tunnel_endpoints e JOIN nodes n ON n.id=e.node_id WHERE e.tunnel_id=t.id),'[]'::json)
+ FROM tunnels t ORDER BY t.created_at DESC`)
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not load tunnels"});return};defer rows.Close()
  items:=make([]map[string]any,0)
- for rows.Next(){var id,name,engine,status string;var cfg []byte;var created,updated time.Time;if e:=rows.Scan(&id,&name,&engine,&status,&cfg,&created,&updated);e!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnels"});return};var config any;_=json.Unmarshal(cfg,&config);items=append(items,map[string]any{"id":id,"name":name,"engine":engine,"status":status,"config":config,"created_at":created,"updated_at":updated})}
+ for rows.Next(){var id,name,engine,status string;var cfg,endpoints []byte;var created,updated time.Time;if e:=rows.Scan(&id,&name,&engine,&status,&cfg,&created,&updated,&endpoints);e!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnels"});return};var config,endpointData any;_=json.Unmarshal(cfg,&config);_=json.Unmarshal(endpoints,&endpointData);items=append(items,map[string]any{"id":id,"name":name,"engine":engine,"status":status,"config":config,"endpoints":endpointData,"created_at":created,"updated_at":updated})}
+ if e:=rows.Err();e!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnels"});return}
  writeJSON(w,200,map[string]any{"items":items})
 }
 
@@ -82,16 +92,25 @@ func (s *Server) createTunnel(w http.ResponseWriter,r *http.Request) {
  var q tunnelCreateRequest
  if e:=json.NewDecoder(http.MaxBytesReader(w,r.Body,65536)).Decode(&q);e!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Name=strings.TrimSpace(q.Name);q.Engine=strings.ToLower(strings.TrimSpace(q.Engine))
+ q.SourceNodeID=strings.TrimSpace(q.SourceNodeID);q.DestinationNodeID=strings.TrimSpace(q.DestinationNodeID)
  if q.Name==""||len(q.Name)>120{writeJSON(w,400,map[string]string{"error":"invalid tunnel name"});return}
+ if q.SourceNodeID==""||q.DestinationNodeID==""||q.SourceNodeID==q.DestinationNodeID{writeJSON(w,400,map[string]string{"error":"two different source and destination servers are required"});return}
+ if q.Port<1||q.Port>65535{writeJSON(w,400,map[string]string{"error":"port must be between 1 and 65535"});return}
  features:=map[string]string{"tcp-forward":"tunnels.basic","wireguard":"tunnels.wireguard","gre":"tunnels.gre","frp":"tunnels.frp","backhaul":"tunnels.backhaul"}
  feature,ok:=features[q.Engine];if !ok{writeJSON(w,400,map[string]string{"error":"unsupported tunnel engine"});return}
  enabled,e:=s.featureEnabled(r,feature);if e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":feature});return}
  cfg:=q.Config;if len(cfg)==0{cfg=[]byte("{}")};if !json.Valid(cfg){writeJSON(w,400,map[string]string{"error":"config must be valid JSON"});return}
+ var sourceAddress,destinationAddress sql.NullString
+ if e=s.db.QueryRowContext(r.Context(),"SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'",q.SourceNodeID).Scan(&sourceAddress);e!=nil{writeJSON(w,400,map[string]string{"error":"source server not found or disabled"});return}
+ if e=s.db.QueryRowContext(r.Context(),"SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'",q.DestinationNodeID).Scan(&destinationAddress);e!=nil{writeJSON(w,400,map[string]string{"error":"destination server not found or disabled"});return}
+ tx,e:=s.db.BeginTx(r.Context(),nil);if e!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var id string
- e=s.db.QueryRowContext(r.Context(),"INSERT INTO tunnels(name,engine,status,config) VALUES($1,$2,'draft',$3::jsonb) RETURNING id::text",q.Name,q.Engine,string(cfg)).Scan(&id)
- if e!=nil{writeJSON(w,500,map[string]string{"error":"could not save tunnel draft"});return}
- _,_=s.db.ExecContext(r.Context(),"INSERT INTO events(severity,event_type,payload) VALUES('info','tunnel.draft_created',jsonb_build_object('tunnel_id',$1,'engine',$2))",id,q.Engine)
- writeJSON(w,201,map[string]any{"id":id,"name":q.Name,"engine":q.Engine,"status":"draft","message":"Saved as draft; a compatible agent and engine adapter are required to apply it."})
+ e=tx.QueryRowContext(r.Context(),"INSERT INTO tunnels(name,engine,status,config) VALUES($1,$2,'draft',$3::jsonb) RETURNING id::text",q.Name,q.Engine,string(cfg)).Scan(&id)
+ if e==nil{_,e=tx.ExecContext(r.Context(),"INSERT INTO tunnel_endpoints(tunnel_id,node_id,side,address,port) VALUES($1::uuid,$2,'local',NULLIF($3,'')::inet,$4),($1::uuid,$5,'remote',NULLIF($6,'')::inet,$4)",id,q.SourceNodeID,sourceAddress.String,q.Port,q.DestinationNodeID,destinationAddress.String)}
+ if e!=nil{writeJSON(w,500,map[string]string{"error":"could not save tunnel draft and endpoints"});return}
+ _,_=tx.ExecContext(r.Context(),"INSERT INTO events(severity,event_type,payload) VALUES('info','tunnel.draft_created',jsonb_build_object('tunnel_id',$1,'engine',$2,'source_node_id',$3,'destination_node_id',$4))",id,q.Engine,q.SourceNodeID,q.DestinationNodeID)
+ if e=tx.Commit();e!=nil{writeJSON(w,500,map[string]string{"error":"could not commit tunnel draft"});return}
+ writeJSON(w,201,map[string]any{"id":id,"name":q.Name,"engine":q.Engine,"status":"draft","source_node_id":q.SourceNodeID,"destination_node_id":q.DestinationNodeID,"port":q.Port,"message":"Saved as draft with server endpoints; a compatible agent and engine adapter are still required to apply it."})
 }
 
 func (s *Server) featureEnabled(r *http.Request,feature string)(bool,error) {
