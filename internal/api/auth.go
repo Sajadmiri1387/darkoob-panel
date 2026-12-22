@@ -1,9 +1,6 @@
 package api
 
 import (
-	"crypto/rand"
-	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -70,10 +67,3 @@ func (s *Server) sessionUser(r *http.Request) (authUser,bool) {
 
 func (s *Server) validSession(r *http.Request) bool { _,ok:=s.sessionUser(r); return ok }
 
-func newSessionEntropy() (string,error) {
-	b:=make([]byte,32)
-	if _,err:=rand.Read(b);err!=nil{return "",err}
-	return base64.RawURLEncoding.EncodeToString(b),nil
-}
-
-var _ = sql.ErrNoRows
