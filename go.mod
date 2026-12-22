@@ -1,4 +1,4 @@
-module github.com/Sajadmiri1387/mahdieh-panel
+module github.com/Sajadmiri1387/darkoob-panel
 
 go 1.23
 
