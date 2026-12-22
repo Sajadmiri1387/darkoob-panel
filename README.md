@@ -1,4 +1,4 @@
-# Mahdieh Panel | پنل مهدیه
+# Darkoob Panel | پنل دارکوب
 
 A modular, self-hosted control plane for managing Linux tunnel nodes.
 
