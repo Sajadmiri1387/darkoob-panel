@@ -1,11 +1,36 @@
 # Installation
 
-This is a development foundation, not a production installer.
+## Install the central Darkoob Panel on Ubuntu
 
-## Local API and database
+The interactive installer deploys the **central control plane** (Go API, PostgreSQL, compiled React dashboard, and Caddy reverse proxy). It is separate from `scripts/install-agent.sh`, which is only for enrolling remote tunnel nodes.
+
+Supported operating systems: Ubuntu 22.04 and 24.04 on amd64 or arm64, with systemd.
+
+Run as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/mahdieh-panel/main/scripts/install-panel.sh -o install-panel.sh
+sudo bash install-panel.sh
+```
+
+The installer asks whether a domain is available. With a domain, point its DNS A record to this server and allow inbound TCP ports 80 and 443; Caddy obtains and renews the HTTPS certificate. Without a domain, the installer requires explicit confirmation and uses plain HTTP on the public IP. Do not use the HTTP/IP mode for public production access.
+
+It then creates the owner account automatically or accepts an email and password (minimum 14 characters). The final screen displays the login URL and credentials. A copy is saved in `/root/darkoob-panel-credentials.txt` with mode 0600. The random URL path is an additional obscurity layer, not a replacement for password authentication. Keep the URL private.
+
+The installer refuses to overwrite an existing Darkoob installation. It creates a dedicated PostgreSQL database and restricted system service, keeps the API bound to localhost, and configures Caddy to serve the dashboard only at the generated login path. API routes remain available to the dashboard and are protected by the application session/authorization checks.
+
+Useful commands:
+
+```bash
+systemctl status darkoob-panel caddy postgresql
+journalctl -u darkoob-panel -f
+cat /root/darkoob-panel-credentials.txt
+```
+
+## Local development
+
 ```bash
 cp .env.example .env
-# Change API_TOKEN to a long random secret.
 docker compose up -d db
 go mod tidy
 set -a
@@ -14,14 +39,16 @@ set +a
 go run ./cmd/server
 ```
 
-The API checks PostgreSQL connectivity and applies the initial schema on startup. Node heartbeats are persisted in the `nodes` table.
+In another terminal:
 
-## Dashboard
 ```bash
 cd web
 npm install
 npm run dev
 ```
 
-## Agent prototype
-The agent requires CONTROL_PLANE_URL, NODE_TOKEN, NODE_ID, and NODE_NAME. It currently uses a shared development bearer-token mechanism. Do not run it on public production networks. The next security milestone is one-time enrollment and per-node mTLS credentials.
+The API applies the initial PostgreSQL schema on startup. The GitHub Pages build is a static preview only; live management requires the Go API, PostgreSQL, and a reachable deployment.
+
+## Remote node Agent
+
+Use `scripts/install-agent.sh` only on a remote Linux node after creating that node and generating a one-time enrollment token in the central panel. The Agent installer is not the central panel installer.
