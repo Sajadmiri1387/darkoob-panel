@@ -8,6 +8,7 @@ import (
  "log"
  "net/http"
  "os"
+ "path/filepath"
  "runtime"
  "strings"
  "time"
@@ -21,6 +22,8 @@ func main() {
  apiURL:=strings.TrimRight(os.Getenv("CONTROL_PLANE_URL"),"/")
  token,id,name:=os.Getenv("NODE_TOKEN"),os.Getenv("NODE_ID"),os.Getenv("NODE_NAME")
  enrollment:=os.Getenv("ENROLLMENT_TOKEN")
+ tokenFile:=strings.TrimSpace(os.Getenv("DARKOOB_TOKEN_FILE"));if tokenFile==""{home,_:=os.UserHomeDir();tokenFile=filepath.Join(home,".config","darkoob-agent","node-token")}
+ if token==""{if saved,err:=os.ReadFile(tokenFile);err==nil{token=strings.TrimSpace(string(saved))}}
  if apiURL==""||id==""||name=="" {log.Fatal("CONTROL_PLANE_URL, NODE_ID and NODE_NAME are required")}
  client:=&http.Client{Timeout:10*time.Second}
  info:=nodeInfo{ID:id,Name:name,OS:runtime.GOOS,Arch:runtime.GOARCH,AgentVersion:"0.5.0"}
@@ -28,7 +31,9 @@ func main() {
   if enrollment=="" {log.Fatal("set NODE_TOKEN or a one-time ENROLLMENT_TOKEN")}
   issued,err:=enroll(client,apiURL,enrollment,info);if err!=nil{log.Fatalf("enrollment failed: %v",err)}
   token=issued
-  log.Print("Agent enrolled. Store NODE_TOKEN securely for future restarts; enrollment token is now consumed.")
+  if err:=os.MkdirAll(filepath.Dir(tokenFile),0700);err!=nil{log.Fatalf("create token directory: %v",err)}
+  if err:=os.WriteFile(tokenFile,[]byte(token+"\\n"),0600);err!=nil{log.Fatalf("persist Agent credential: %v",err)}
+  log.Print("Agent enrolled and credential stored securely for future restarts.")
  }
  ticker:=time.NewTicker(20*time.Second);defer ticker.Stop()
  send:=func()error{
