@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowDownUp, Bell, Boxes, Cable, ChevronLeft, CircleHelp, Cpu, Gauge, Globe2, LayoutDashboard, Network, Plus, Server, Settings, ShieldCheck, Signal, Wifi } from 'lucide-react'
+import { Activity, ArrowDownUp, Bell, Cable, CheckCircle2, ChevronLeft, CircleHelp, Cpu, Globe2, LayoutDashboard, Menu, Network, Plus, Search, Server, Settings, ShieldCheck, Signal, X } from 'lucide-react'
 
 const nodes = [
   { name: 'Iran · Edge Node', location: 'Tehran', status: 'در انتظار اتصال' },
@@ -106,30 +106,31 @@ function TrafficMonitor() {
  </section>
 }
 export default function App() {
- return <div className="shell">
-  <aside className="sidebar">
-   <div className="brand"><div className="brand-mark"><Network size={21}/></div><div><b>MAHDIEH</b><span>PANEL</span></div></div>
-   <div className="workspace"><span className="live-dot"/> CONTROL CENTER <ChevronLeft size={14}/></div>
-   <div className="nav-label">مدیریت شبکه</div>
-   <nav>{menu.map(([Icon,label],i)=><a className={i===0?'active':''} key={label}><Icon size={18}/><span>{label}</span>{i===0&&<i/>}</a>)}</nav>
-   <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={17}/><div><b>اتصال امن</b><small>حالت توسعه</small></div></div><div className="profile"><div className="avatar">MP</div><div><b>مدیر سیستم</b><small>Control Plane</small></div><CircleHelp size={17}/></div></div>
+ const [mobileOpen,setMobileOpen] = useState(false)
+ const [active,setActive] = useState('overview')
+ const items=[['overview','نمای کلی',LayoutDashboard],['topology','توپولوژی شبکه',Network],['servers','سرورها',Server],['tunnels','مدیریت تانل',Cable],['traffic','مانیتورینگ',Activity],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ function go(id:string){setActive(id);setMobileOpen(false);document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'})}
+ return <div className="app-frame" dir="rtl">
+  {mobileOpen&&<button className="mobile-scrim" onClick={()=>setMobileOpen(false)} aria-label="بستن منو"/>}
+  <aside className={mobileOpen?'sidebar sidebar-open':'sidebar'}>
+   <div className="brand"><div className="brand-mark"><Network size={24}/></div><div><b>MAHDIEH</b><span>NETWORK CONTROL</span></div><button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
+   <div className="workspace"><span className="live-dot"/> CONTROL CENTER <ChevronLeft size={15}/></div>
+   <div className="nav-label">فضای کاری</div>
+   <nav>{items.map(([id,label,Icon])=><button key={id} onClick={()=>go(id)} className={active===id?'active':''}><Icon size={19}/><span>{label}</span>{active===id&&<i/>}</button>)}</nav>
+   <div className="sidebar-bottom"><div className="secure"><ShieldCheck size={19}/><div><b>محیط مدیریت امن</b><small>کنترل دسترسی فعال</small></div></div><div className="profile"><div className="avatar">MP</div><div><b>مدیر سیستم</b><small>Control Plane</small></div><CircleHelp size={18}/></div></div>
   </aside>
   <main className="main">
-   <header className="topbar"><div><div className="crumb">مدیریت شبکه <ChevronLeft size={13}/> <b>داشبورد</b></div><h1>داشبورد شبکه</h1><p>نمای کلی زیرساخت و وضعیت ارتباط سرورها</p></div><div className="top-actions"><div className="status-pill"><span className="live-dot"/> سیستم آماده راه‌اندازی</div><button className="icon-btn"><Bell size={18}/></button><div className="avatar">MP</div></div></header>
-   <PlanSection />
-   <AccountLicenseSection />
-   <section className="welcome"><div><span className="eyebrow">NETWORK OPERATIONS CENTER</span><h2>کنترل هوشمند، <em>ارتباط پایدار.</em></h2><p>سرورها را متصل کنید، مسیرها را بسازید و سلامت شبکه را از یک نقطه مدیریت کنید.</p><button className="primary"><Plus size={17}/> افزودن سرور جدید</button></div><div className="orb"><div className="orb-ring r1"/><div className="orb-ring r2"/><div className="orb-core"><Network size={34}/></div><span className="orb-node n1"><Server size={16}/></span><span className="orb-node n2"><Globe2 size={16}/></span><span className="orb-node n3"><Wifi size={16}/></span></div></section>
-   <NetworkTopology />
-   <TrafficMonitor />
-   <div className="section-head"><div><h3>وضعیت زیرساخت</h3><span>نمای لحظه‌ای منابع و ارتباطات</span></div><button className="outline"><Activity size={15}/> بروزرسانی وضعیت</button></div>
-   <section className="stats">
-    <article className="stat"><div className="stat-top"><span>سرورهای ثبت‌شده</span><Server size={18}/></div><strong>۰ <small>/ ۲</small></strong><div className="stat-foot"><span className="muted">هنوز Node متصل نشده</span><div className="mini-bar"/></div></article>
-    <article className="stat"><div className="stat-top"><span>تانل‌های فعال</span><Cable size={18}/></div><strong>۰</strong><div className="stat-foot"><span className="muted">در انتظار راه‌اندازی</span><div className="mini-bar"/></div></article>
-    <article className="stat"><div className="stat-top"><span>ترافیک عبوری</span><ArrowDownUp size={18}/></div><strong>۰ <small>Mbps</small></strong><div className="stat-foot"><span className="muted">هنوز داده‌ای دریافت نشده</span><div className="mini-bar"/></div></article>
-    <article className="stat"><div className="stat-top"><span>سلامت شبکه</span><ShieldCheck size={18}/></div><strong className="na">—</strong><div className="stat-foot"><span className="muted">نیازمند اتصال Nodeها</span><div className="mini-bar"/></div></article>
-   </section>
-   <div className="content-grid"><section className="panel"><div className="panel-head"><div><h3>سرورها</h3><span>Nodeهای تعریف‌شده در زیرساخت</span></div><button className="text-btn">مشاهده همه <ChevronLeft size={15}/></button></div>{nodes.map(n=><div className="node" key={n.name}><div className="node-icon"><Server size={19}/></div><div className="node-info"><b>{n.name}</b><span>{n.location} <i/> —</span></div><span className="tag">{n.status}</span><ChevronLeft className="node-arrow" size={17}/></div>)}</section><section className="panel"><div className="panel-head"><div><h3>سلامت ارتباط</h3><span>کیفیت لینک‌های شبکه</span></div><Signal size={18}/></div><div className="empty-chart"><div className="chart-icon"><Activity size={25}/></div><b>داده‌ای برای نمایش وجود ندارد</b><span>پس از اتصال سرورها، کیفیت مسیر در این بخش نمایش داده می‌شود.</span></div></section></div>
-   <footer><span> MAHDIEH PANEL <i>·</i> FOUNDATION 0.1.0</span><span><Cpu size={13}/> ساخته‌شده برای مدیریت زیرساخت پایدار</span></footer>
+   <header className="topbar"><div className="topbar-title"><button className="mobile-menu" onClick={()=>setMobileOpen(true)}><Menu/></button><div><div className="crumb">فضای کاری <ChevronLeft size={14}/> <b>داشبورد</b></div><h1>مرکز فرماندهی شبکه</h1><p>مدیریت یکپارچه زیرساخت، مسیرها و ارتباط سرورها</p></div></div><div className="top-actions"><div className="search-box"><Search size={17}/><span>جستجو در پنل...</span><kbd>⌘ K</kbd></div><div className="status-pill"><span className="live-dot"/> آماده راه‌اندازی</div><button className="icon-btn"><Bell size={19}/></button><div className="avatar">MP</div></div></header>
+   <section className="hero-dashboard" id="overview"><div className="hero-copy"><div className="eyebrow"><span/> NETWORK OPERATIONS CENTER</div><h2>زیرساختت را از یک نقطه<br/><em>هوشمندانه کنترل کن.</em></h2><p>سرورها، تانل‌ها و مسیرهای ارتباطی را در محیطی یکپارچه مدیریت کن؛ از سلامت لینک تا توسعه شبکه.</p><div className="hero-actions"><button className="primary" onClick={()=>go('servers')}><Plus size={18}/> افزودن سرور</button><button className="secondary-action" onClick={()=>go('topology')}><Network size={17}/> مشاهده توپولوژی <ChevronLeft size={15}/></button></div><div className="hero-meta"><span><CheckCircle2 size={15}/> معماری ماژولار</span><span><ShieldCheck size={15}/> طراحی امن</span><span><Activity size={15}/> آماده مانیتورینگ</span></div></div><div className="hero-visual"><div className="hero-orbit orbit-a"/><div className="hero-orbit orbit-b"/><div className="hero-orbit orbit-c"/><div className="hero-globe"><Network size={54}/></div><div className="float-node float-one"><Server size={19}/><span>EDGE NODE</span></div><div className="float-node float-two"><Globe2 size={19}/><span>EXIT NODE</span></div><div className="float-node float-three"><Activity size={18}/><span>ROUTING</span></div><div className="orbit-caption">GLOBAL NETWORK<br/><b>CONTROL PLANE</b></div></div></section>
+   <div className="section-heading"><div><span className="section-kicker">LIVE OVERVIEW</span><h3>وضعیت زیرساخت</h3><p>خلاصه منابع ثبت‌شده در پنل</p></div><span className="updated-label"><span className="live-dot"/> اطلاعات نمایشی تا اتصال Agent</span></div>
+   <section className="stats premium-stats"><article className="stat"><div className="stat-top"><span>سرورهای ثبت‌شده</span><span className="stat-icon blue"><Server/></span></div><strong>۰ <small>/ ۲</small></strong><div className="stat-foot"><span className="muted">در انتظار اتصال Node</span><div className="mini-bar"/></div></article><article className="stat"><div className="stat-top"><span>تانل‌های فعال</span><span className="stat-icon violet"><Cable/></span></div><strong>۰</strong><div className="stat-foot"><span className="muted">هنوز تانلی ساخته نشده</span><div className="mini-bar"/></div></article><article className="stat"><div className="stat-top"><span>ترافیک عبوری</span><span className="stat-icon cyan"><ArrowDownUp/></span></div><strong>— <small>Mbps</small></strong><div className="stat-foot"><span className="muted">منتظر داده Agent</span><div className="mini-bar"/></div></article><article className="stat"><div className="stat-top"><span>سلامت شبکه</span><span className="stat-icon green"><ShieldCheck/></span></div><strong className="na">نامشخص</strong><div className="stat-foot"><span className="muted">نیازمند اتصال Nodeها</span><div className="mini-bar"/></div></article></section>
+   <div id="topology" className="anchor-section"><NetworkTopology/></div><div id="traffic" className="anchor-section"><TrafficMonitor/></div>
+   <div className="section-heading section-heading-spaced" id="servers"><div><span className="section-kicker">INFRASTRUCTURE</span><h3>سرورها و منابع</h3><p>Nodeهای تعریف‌شده در زیرساخت</p></div><button className="outline"><Activity size={16}/> بروزرسانی وضعیت</button></div>
+   <div className="content-grid"><section className="panel"><div className="panel-head"><div><h3>سرورهای شبکه</h3><span>فهرست نمونه؛ هنوز به Agent متصل نیست</span></div><button className="text-btn">مشاهده همه <ChevronLeft size={16}/></button></div>{nodes.map(n=><div className="node" key={n.name}><div className="node-icon"><Server size={20}/></div><div className="node-info"><b>{n.name}</b><span>{n.location} <i/> بدون heartbeat</span></div><span className="tag">{n.status}</span><ChevronLeft className="node-arrow" size={18}/></div>)}</section><section className="panel"><div className="panel-head"><div><h3>کیفیت ارتباط</h3><span>شاخص‌های سلامت لینک</span></div><Signal size={20}/></div><div className="empty-chart"><div className="chart-icon"><Activity size={27}/></div><b>داده‌ای برای نمایش وجود ندارد</b><span>پس از اتصال Agentها، پینگ، Packet Loss و کیفیت مسیر در این بخش نمایش داده می‌شود.</span></div></section></div>
+   <div id="plans" className="anchor-section"><PlanSection/><AccountLicenseSection/></div>
+   <div id="tunnels" className="anchor-section feature-placeholder"><div className="placeholder-icon"><Cable/></div><div><b>مدیریت تانل</b><span>موتورهای تانل در مرحله توسعه هستند؛ در این نسخه تانل واقعی ساخته نمی‌شود.</span></div><span className="tag">در حال توسعه</span></div>
+   <div id="settings" className="anchor-section feature-placeholder"><div className="placeholder-icon"><Settings/></div><div><b>تنظیمات پنل</b><span>تنظیمات عمومی و هویت محصول در مرحله بعد اضافه می‌شود.</span></div><span className="tag">در حال توسعه</span></div>
+   <footer><span>MAHDIEH PANEL <i>·</i> NETWORK CONTROL CENTER</span><span><Cpu size={15}/> زیرساخت مدیریت یکپارچه</span></footer>
   </main>
  </div>
 }
