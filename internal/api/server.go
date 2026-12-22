@@ -9,6 +9,7 @@ import (
  "encoding/hex"
  "encoding/json"
  "net/http"
+ "os"
  "strings"
  "time"
 )
@@ -21,12 +22,15 @@ type Node struct {
  Status string `json:"status"`
  LastSeenAt time.Time `json:"last_seen_at"`
 }
-type Server struct { db *sql.DB; token, corsOrigin string }
+type Server struct { db *sql.DB; token, corsOrigin string; secureCookie bool }
 
 func New(db *sql.DB, token, corsOrigin string) http.Handler {
- s:=&Server{db:db,token:token,corsOrigin:corsOrigin}
+ s:=&Server{db:db,token:token,corsOrigin:corsOrigin,secureCookie:strings.EqualFold(strings.TrimSpace(os.Getenv("COOKIE_SECURE")),"true")}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",s.health)
+ mux.HandleFunc("POST /api/v1/auth/login",s.login)
+ mux.HandleFunc("POST /api/v1/auth/logout",s.logout)
+ mux.HandleFunc("GET /api/v1/auth/me",s.me)
  mux.HandleFunc("GET /api/v1/plan",s.getPlan)
  mux.HandleFunc("POST /api/v1/license/activate",s.activateLicense)
  mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
@@ -89,7 +93,7 @@ func (s *Server) heartbeat(w http.ResponseWriter,r *http.Request) {
  writeJSON(w,http.StatusAccepted,map[string]string{"status":"accepted"})
 }
 func (s *Server) authorizedAgent(ctx context.Context,token string)bool{var ok bool;err:=s.db.QueryRowContext(ctx,`SELECT EXISTS(SELECT 1 FROM agent_tokens WHERE token_hash=$1 AND revoked_at IS NULL)`,hashToken(token)).Scan(&ok);return err==nil&&ok}
-func (s *Server) authorizedAdmin(r *http.Request)bool{return r.Header.Get("Authorization")=="Bearer "+s.token}
+func (s *Server) authorizedAdmin(r *http.Request)bool{return r.Header.Get("Authorization")=="Bearer "+s.token || s.validSession(r)}
 func randomToken()(string,error){b:=make([]byte,32);if _,err:=rand.Read(b);err!=nil{return "",err};return base64.RawURLEncoding.EncodeToString(b),nil}
 func hashToken(token string)string{sum:=sha256.Sum256([]byte(token));return hex.EncodeToString(sum[:])}
 func (s *Server) cors(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Access-Control-Allow-Origin",s.corsOrigin);w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type");w.Header().Set("Access-Control-Allow-Methods","GET, POST, OPTIONS");if r.Method==http.MethodOptions{w.WriteHeader(http.StatusNoContent);return};next.ServeHTTP(w,r)})}
