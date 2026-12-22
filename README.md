@@ -65,7 +65,7 @@ Push a version tag such as `v0.5.0` to build Linux amd64 and arm64 Agent binarie
 Create a node in the dashboard and generate its one-time enrollment token. On the target Linux server, run the installer with these environment variables (replace the values; never paste a real token into public logs):
 
 ```bash
-sudo env CONTROL_PLANE_URL="https://panel.example.com" NODE_ID="edge-ir-01" NODE_NAME="Iran Edge" ENROLLMENT_TOKEN="ONE_TIME_TOKEN" bash -c 'curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/mahdieh-panel/main/scripts/install-agent.sh | bash'
+sudo env CONTROL_PLANE_URL="https://panel.example.com" NODE_ID="edge-ir-01" NODE_NAME="Iran Edge" ENROLLMENT_TOKEN="ONE_TIME_TOKEN" bash -c 'curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/darkoob-panel/main/scripts/install-agent.sh | bash'
 ```
 
 The installer currently requires systemd, curl, and sha256sum. The API endpoint must be reachable over HTTPS. The enrollment token is consumed once; the Agent saves its node credential with restrictive permissions for subsequent service restarts.
