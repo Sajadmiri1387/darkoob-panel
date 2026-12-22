@@ -95,7 +95,7 @@ func (s *Server) createTunnel(w http.ResponseWriter,r *http.Request) {
  q.SourceNodeID=strings.TrimSpace(q.SourceNodeID);q.DestinationNodeID=strings.TrimSpace(q.DestinationNodeID)
  if q.Name==""||len(q.Name)>120{writeJSON(w,400,map[string]string{"error":"invalid tunnel name"});return}
  if q.SourceNodeID==""||q.DestinationNodeID==""||q.SourceNodeID==q.DestinationNodeID{writeJSON(w,400,map[string]string{"error":"two different source and destination servers are required"});return}
- if q.Port<1||q.Port>65535{writeJSON(w,400,map[string]string{"error":"port must be between 1 and 65535"});return}
+ if q.Engine=="gre" { if q.Port!=0&&(q.Port<1||q.Port>65535){writeJSON(w,400,map[string]string{"error":"port must be empty or between 1 and 65535"});return} } else if q.Port<1||q.Port>65535 {writeJSON(w,400,map[string]string{"error":"port must be between 1 and 65535"});return}
  features:=map[string]string{"tcp-forward":"tunnels.basic","wireguard":"tunnels.wireguard","gre":"tunnels.gre","frp":"tunnels.frp","backhaul":"tunnels.backhaul"}
  feature,ok:=features[q.Engine];if !ok{writeJSON(w,400,map[string]string{"error":"unsupported tunnel engine"});return}
  enabled,e:=s.featureEnabled(r,feature);if e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":feature});return}
@@ -106,7 +106,7 @@ func (s *Server) createTunnel(w http.ResponseWriter,r *http.Request) {
  tx,e:=s.db.BeginTx(r.Context(),nil);if e!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var id string
  e=tx.QueryRowContext(r.Context(),"INSERT INTO tunnels(name,engine,status,config) VALUES($1,$2,'draft',$3::jsonb) RETURNING id::text",q.Name,q.Engine,string(cfg)).Scan(&id)
- if e==nil{_,e=tx.ExecContext(r.Context(),"INSERT INTO tunnel_endpoints(tunnel_id,node_id,side,address,port) VALUES($1::uuid,$2,'local',NULLIF($3,'')::inet,$4),($1::uuid,$5,'remote',NULLIF($6,'')::inet,$4)",id,q.SourceNodeID,sourceAddress.String,q.Port,q.DestinationNodeID,destinationAddress.String)}
+ if e==nil{_,e=tx.ExecContext(r.Context(),"INSERT INTO tunnel_endpoints(tunnel_id,node_id,side,address,port) VALUES($1::uuid,$2,'local',NULLIF($3,'')::inet,NULLIF($4,0)),($1::uuid,$5,'remote',NULLIF($6,'')::inet,NULLIF($4,0))",id,q.SourceNodeID,sourceAddress.String,q.Port,q.DestinationNodeID,destinationAddress.String)}
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not save tunnel draft and endpoints"});return}
  _,_=tx.ExecContext(r.Context(),"INSERT INTO events(severity,event_type,payload) VALUES('info','tunnel.draft_created',jsonb_build_object('tunnel_id',$1,'engine',$2,'source_node_id',$3,'destination_node_id',$4))",id,q.Engine,q.SourceNodeID,q.DestinationNodeID)
  if e=tx.Commit();e!=nil{writeJSON(w,500,map[string]string{"error":"could not commit tunnel draft"});return}
