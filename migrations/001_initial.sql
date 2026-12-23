@@ -79,3 +79,15 @@ CREATE TABLE IF NOT EXISTS agent_tokens (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_agent_tokens_node ON agent_tokens(node_id);
+
+ 
+-- Short-lived, single-use tunnel pairing codes. Only SHA-256 hashes are stored.
+CREATE TABLE IF NOT EXISTS tunnel_pairings (
+ tunnel_id UUID PRIMARY KEY REFERENCES tunnels(id) ON DELETE CASCADE,
+ code_hash TEXT NOT NULL UNIQUE,
+ expires_at TIMESTAMPTZ NOT NULL,
+ used_at TIMESTAMPTZ,
+ paired_node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tunnel_pairings_expiry ON tunnel_pairings(expires_at);
