@@ -52,6 +52,8 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("GET /api/v1/events",s.listEvents)
  mux.HandleFunc("GET /api/v1/tunnels",s.listTunnels)
  mux.HandleFunc("POST /api/v1/tunnels",s.createTunnel)
+ mux.HandleFunc("POST /api/v1/tunnels/pair",s.pairTunnel)
+ mux.HandleFunc("POST /api/v1/tunnels/pairing",s.createTunnelWithPairCode)
  mux.HandleFunc("PATCH /api/v1/tunnels/{id}",s.updateTunnel)
  mux.HandleFunc("DELETE /api/v1/tunnels/{id}",s.deleteTunnel)
  mux.HandleFunc("POST /api/v1/enrollment-tokens",s.createEnrollmentToken)
