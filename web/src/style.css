@@ -1320,3 +1320,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
  .ref-hero.data-hero{border-radius:16px!important}
  .ops-header.ref-header{background:rgba(11,17,21,.97)!important}
 }
+
+/* Final refinements: keep the health ring hollow and use tonal contrast only */
+.ref-system .ref-ring{background:transparent!important;border-color:rgba(89,210,198,.42)!important;border-left-color:var(--accent)!important}
+.traffic-chart polyline+polyline{stroke:var(--accent-soft)!important;opacity:.72!important}
+.tx-dot{background:var(--accent-soft)!important}
