@@ -6,7 +6,6 @@ import (
  "encoding/json"
  "net/http"
  "strings"
- "time"
 )
 
 type tunnelStartRequest struct {
@@ -80,4 +79,3 @@ func encodePairCode(raw []byte)string {
  return string(out)
 }
 
-var _ = time.Second
