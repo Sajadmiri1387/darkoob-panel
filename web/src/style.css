@@ -1144,3 +1144,17 @@ button,input,select,textarea{font:inherit}
 .ops-app[dir="ltr"] .ref-brand{direction:ltr!important}
 .ops-app[dir="ltr"] .ref-brand>div{text-align:left!important}
 @media(max-width:900px){.ref-brand img{width:46px!important;height:46px!important;flex-basis:46px!important}.ref-brand b{font-size:16px!important}}
+
+
+/* Tunnel pairing workflow */
+.tunnel-flow-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 8px;padding:5px;border:1px solid var(--line,#ffffff18);border-radius:12px;background:var(--surface-2,#ffffff08)}
+.tunnel-flow-tabs button{flex:1;min-width:170px;padding:11px 14px;border:0;border-radius:9px;background:transparent;color:var(--muted,#a99fb4);font:inherit;font-size:13px;cursor:pointer}
+.tunnel-flow-tabs button.selected{background:linear-gradient(135deg,#315b78,#55427b);color:#fff;box-shadow:0 5px 16px #0003}
+.tunnel-flow-form{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important;padding:14px;border:1px solid var(--line,#ffffff18);border-radius:14px;background:var(--surface-2,#ffffff05)}
+.tunnel-flow-form label{font-size:12px!important}
+.tunnel-flow-form input,.tunnel-flow-form select{min-height:43px}
+.pair-code-card{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin:14px 0;padding:16px;border:1px solid #55bd9b55;border-radius:14px;background:#1a49301c}
+.pair-code-card>b{grid-column:1/-1;color:var(--text,#edf5ff);font-size:13px}
+.pair-code-card code{padding:13px 10px;border:1px dashed #65cba2a0;border-radius:9px;background:#061b13;color:#a8f0cc;text-align:center;font-size:clamp(14px,2vw,20px);font-weight:800;letter-spacing:.08em;overflow-wrap:anywhere}
+.pair-code-card small{grid-column:1/-1;color:var(--muted,#a99fb4);font-size:11px;line-height:1.8}
+@media(max-width:600px){.tunnel-flow-tabs{display:grid;grid-template-columns:1fr}.pair-code-card{grid-template-columns:1fr}.pair-code-card>b,.pair-code-card small{grid-column:1}.pair-code-card button{width:100%}}
