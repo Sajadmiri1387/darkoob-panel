@@ -79,7 +79,15 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_nodes_last_seen ON nodes(last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_tunnels_status ON tunnels(status);
+CREATE INDEX IF NOT EXISTS idx_tunnels_status ON tunnels(status);CREATE TABLE IF NOT EXISTS tunnel_pairings (
+ tunnel_id UUID PRIMARY KEY REFERENCES tunnels(id) ON DELETE CASCADE,
+ code_hash TEXT NOT NULL UNIQUE,
+ expires_at TIMESTAMPTZ NOT NULL,
+ used_at TIMESTAMPTZ,
+ paired_node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tunnel_pairings_expiry ON tunnel_pairings(expires_at);
 CREATE TABLE IF NOT EXISTS enrollment_tokens (id BIGSERIAL PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 ALTER TABLE enrollment_tokens ADD COLUMN IF NOT EXISTS node_id TEXT REFERENCES nodes(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_enrollment_tokens_node ON enrollment_tokens(node_id);
