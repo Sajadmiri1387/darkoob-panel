@@ -233,15 +233,15 @@ func (s *Server) payPartnerCommission(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  id:=r.PathValue("id")
- var q struct{Amount string \`json:"amount"\`;Description string \`json:"description"\`}
+ var q struct{Amount string `json:"amount"`;Description string `json:"description"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Amount=strings.TrimSpace(q.Amount);q.Description=strings.TrimSpace(q.Description)
  if !validPartnerMoney(q.Amount)||q.Amount=="0"||q.Amount=="0.0"||q.Amount=="0.00"||len(q.Description)==0||len(q.Description)>500{writeJSON(w,400,map[string]string{"error":"a positive payout amount and description are required"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var wallet,commission string
- err=tx.QueryRowContext(r.Context(),\`UPDATE partner_profiles SET commission_balance=commission_balance-$2::numeric,updated_at=now() WHERE user_id=$1 AND commission_balance >= $2::numeric RETURNING credit_balance::text,commission_balance::text\`,id,q.Amount).Scan(&wallet,&commission)
+ err=tx.QueryRowContext(r.Context(),`UPDATE partner_profiles SET commission_balance=commission_balance-$2::numeric,updated_at=now() WHERE user_id=$1 AND commission_balance >= $2::numeric RETURNING credit_balance::text,commission_balance::text`,id,q.Amount).Scan(&wallet,&commission)
  if err==sql.ErrNoRows{writeJSON(w,400,map[string]string{"error":"partner not found or commission balance is insufficient"});return};if err!=nil{writeJSON(w,400,map[string]string{"error":"invalid commission payout"});return}
- if _,err=tx.ExecContext(r.Context(),\`INSERT INTO partner_ledger(partner_user_id,entry_type,wallet_delta,commission_delta,wallet_balance_after,commission_balance_after,description) VALUES($1,'payout',0,$2::numeric*-1,$3::numeric,$4::numeric,$5)\`,id,q.Amount,wallet,commission,q.Description);err!=nil{writeJSON(w,500,map[string]string{"error":"could not record commission payout"});return}
+ if _,err=tx.ExecContext(r.Context(),`INSERT INTO partner_ledger(partner_user_id,entry_type,wallet_delta,commission_delta,wallet_balance_after,commission_balance_after,description) VALUES($1,'payout',0,$2::numeric*-1,$3::numeric,$4::numeric,$5)`,id,q.Amount,wallet,commission,q.Description);err!=nil{writeJSON(w,500,map[string]string{"error":"could not record commission payout"});return}
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit commission payout"});return}
  writeJSON(w,200,map[string]any{"wallet_balance":wallet,"commission_balance":commission,"payout_amount":q.Amount})
 }
