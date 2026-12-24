@@ -82,7 +82,7 @@ export default function PartnerProvisioning() {
  }
  const copy=(value:string)=>{void navigator.clipboard?.writeText(value).then(()=>setMessage('کپی شد.'))}
  const linksText=issued?JSON.stringify(issued.links,null,2):''
- return <section className="dk-surface partner-provisioning">
+ return <><section className="dk-surface partner-provisioning">
   <div className="panel-head"><div><h3>صدور کانفیگ مشتری</h3><span>ساخت کاربر روی اینباندهای پنل سنایی اختصاص‌یافته</span></div><KeyRound size={21}/></div>
   <div className="partner-provisioning-note"><ShieldCheck size={17}/> فقط پنل‌هایی نمایش داده می‌شوند که مدیر به حساب همکاری اختصاص داده است.</div>{allowance&&<div className="partner-provisioning-summary"><span>سهمیه حجم باقی‌مانده: <b>{Number(allowance.quota_gb)===0?'نامحدود':Math.max(0,Number(allowance.quota_gb)-Number(allowance.used_gb)).toFixed(1)+' GB'}</b></span><span>تعداد کاربر باقی‌مانده: <b>{Number(allowance.user_quota)===0?'نامحدود':Math.max(0,Number(allowance.user_quota)-Number(allowance.used_users))}</b></span></div>}
   <form className="partner-provisioning-form" onSubmit={create}>
@@ -108,6 +108,6 @@ export default function PartnerProvisioning() {
     <div className="partner-client-actions"><label>حجم جدید (GB)<input type="number" min="0.1" max="100000" step="0.1" value={quotaEdits[x.email]??x.allocated_gb} onChange={e=>setQuotaEdits({...quotaEdits,[x.email]:e.target.value})}/></label><button className="outline" type="button" disabled={!!actionBusy} onClick={()=>void saveQuota(x)}>ذخیره حجم</button><button className="outline" type="button" disabled={!!actionBusy} onClick={()=>void renewClient(x)}>تمدید ۳۰ روز</button><button className="danger" type="button" disabled={!!actionBusy} onClick={()=>void deleteClient(x)}>حذف کانفیگ</button></div>
    </article>)}
    {!clients.length&&<p className="account-message">هنوز کانفیگی توسط این حساب همکاری صادر نشده است.</p>}
-  </section>
+  </section></>
 
 }
