@@ -82,16 +82,28 @@ RemainAfterExit=yes
 [Install]
 WantedBy=network-pre.target
 UNIT
-for unit in x-ui.service 3x-ui.service xray.service; do
-  if systemctl cat "$unit" >/dev/null 2>&1; then
-    install -d -o root -g root -m 0755 "/etc/systemd/system/$unit.d"
-    cat > "/etc/systemd/system/$unit.d/20-darkoob-policy-guard.conf" <<'UNIT'
+guard_xray_unit() {
+  local unit="$1"
+  systemctl cat "$unit" >/dev/null 2>&1 || return 0
+  install -d -o root -g root -m 0755 "/etc/systemd/system/$unit.d"
+  cat > "/etc/systemd/system/$unit.d/20-darkoob-policy-guard.conf" <<'UNIT'
 [Unit]
 Requires=darkoob-policy-guard.service
 After=darkoob-policy-guard.service
 UNIT
-  fi
+}
+
+# Cover the common Saanei service names and custom units whose ExecStart
+# launches the Xray binary directly.
+for unit in x-ui.service 3x-ui.service xray.service; do
+  guard_xray_unit "$unit"
 done
+while IFS= read -r unit; do
+  exec_start="$(systemctl show --property=ExecStart --value "$unit" 2>/dev/null || true)"
+  if [[ "$exec_start" =~ (^|[[:space:]/])xray([[:space:];}]|$) ]]; then
+    guard_xray_unit "$unit"
+  fi
+done < <(systemctl list-unit-files --type=service --no-legend --no-pager | awk '$1 ~ /\.service$/ {print $1}')
 systemctl daemon-reload
 systemctl enable darkoob-policy-guard.service
 systemctl start darkoob-policy-guard.service
