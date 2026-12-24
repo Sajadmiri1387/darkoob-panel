@@ -85,17 +85,29 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
  _,_=tx.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES($1,$2,$3,jsonb_build_object('command_id',$4,'status',$5,'command_type',$6))`,severity,"agent.command_"+req.Status,nodeID,id,req.Status,commandType)
  var meta struct{TunnelID string `json:"tunnel_id"`;Interface string `json:"interface"`}
  _=json.Unmarshal(payload,&meta)
- if meta.TunnelID!="" && commandType=="gre_apply" {
+ if meta.TunnelID!="" && (commandType=="gre_apply" || commandType=="gre_verify") {
   if req.Status=="failed" {
    rows,e:=tx.QueryContext(r.Context(),`SELECT node_id FROM tunnel_endpoints WHERE tunnel_id=$1::uuid`,meta.TunnelID)
    if e!=nil{writeJSON(w,500,map[string]string{"error":"could not prepare GRE rollback"});return}
    nodes:=make([]string,0,2);for rows.Next(){var n string;if rows.Scan(&n)==nil{nodes=append(nodes,n)}};rows.Close()
    for _,n:=range nodes{rb,_:=json.Marshal(map[string]string{"tunnel_id":meta.TunnelID,"interface":meta.Interface});if _,e=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'gre_rollback',$2::jsonb,'queued',now()+interval '5 minutes')`,n,string(rb));e!=nil{writeJSON(w,500,map[string]string{"error":"could not queue GRE rollback"});return}}
    if _,e=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='rolling_back',updated_at=now() WHERE id=$1::uuid`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not mark GRE rollback"});return}
-  } else {
+  } else if commandType=="gre_apply" {
    var total,succeeded int
    if e:=tx.QueryRowContext(r.Context(),`SELECT count(*),count(*) FILTER(WHERE status='succeeded') FROM node_commands WHERE command_type='gre_apply' AND payload->>'tunnel_id'=$1`,meta.TunnelID).Scan(&total,&succeeded);e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify GRE deployment"});return}
-   if total==2&&succeeded==2{if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='applying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not activate GRE tunnel"});return}}
+   if total==2&&succeeded==2 {
+    rows,e:=tx.QueryContext(r.Context(),`SELECT node_id,payload FROM node_commands WHERE command_type='gre_apply' AND payload->>'tunnel_id'=$1 ORDER BY node_id`,meta.TunnelID)
+    if e!=nil{writeJSON(w,500,map[string]string{"error":"could not prepare GRE verification"});return}
+    type item struct{node string;payload []byte};jobs:=make([]item,0,2)
+    for rows.Next(){var j item;if rows.Scan(&j.node,&j.payload)==nil{jobs=append(jobs,j)}};rows.Close()
+    if len(jobs)!=2{writeJSON(w,500,map[string]string{"error":"GRE endpoint command set is incomplete"});return}
+    for _,j:=range jobs{if _,e=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'gre_verify',$2::jsonb,'queued',now()+interval '3 minutes')`,j.node,string(j.payload));e!=nil{writeJSON(w,500,map[string]string{"error":"could not queue GRE peer verification"});return}}
+    if _,e=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='verifying',updated_at=now() WHERE id=$1::uuid AND status='applying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not update GRE verification state"});return}
+   }
+  } else {
+   var total,succeeded int
+   if e:=tx.QueryRowContext(r.Context(),`SELECT count(*),count(*) FILTER(WHERE status='succeeded') FROM node_commands WHERE command_type='gre_verify' AND payload->>'tunnel_id'=$1`,meta.TunnelID).Scan(&total,&succeeded);e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify GRE peer reachability"});return}
+   if total==2&&succeeded==2{if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='verifying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not activate verified GRE tunnel"});return}}
   }
  }
  if meta.TunnelID!="" && commandType=="gre_rollback" {
