@@ -155,7 +155,7 @@ ALTER TABLE tunnel_routes ADD CONSTRAINT tunnel_routes_failover_state_check CHEC
 
 
 ALTER TABLE node_commands DROP CONSTRAINT IF EXISTS node_commands_command_type_check;
-ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove','gre_route_failover_check','wireguard_prepare','wireguard_apply','wireguard_verify','wireguard_rollback','tcp_forward_apply','tcp_forward_rollback'));
+ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove','gre_route_failover_check','inbound_policy_route_apply','inbound_policy_route_remove','wireguard_prepare','wireguard_apply','wireguard_verify','wireguard_rollback','tcp_forward_apply','tcp_forward_rollback'));
 CREATE TABLE IF NOT EXISTS node_metrics (id BIGSERIAL PRIMARY KEY,node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,cpu_percent DOUBLE PRECISION NOT NULL DEFAULT 0,memory_total_bytes BIGINT NOT NULL DEFAULT 0,memory_used_bytes BIGINT NOT NULL DEFAULT 0,network_rx_bytes BIGINT NOT NULL DEFAULT 0,network_tx_bytes BIGINT NOT NULL DEFAULT 0,recorded_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_node_metrics_latest ON node_metrics(node_id,recorded_at DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
