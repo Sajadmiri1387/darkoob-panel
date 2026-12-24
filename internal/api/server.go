@@ -24,10 +24,10 @@ type Node struct {
  PublicAddress string `json:"public_address"`
  AgentVersion string `json:"agent_version"`
 }
-type Server struct { db *sql.DB; token, corsOrigin string; secureCookie bool }
+type Server struct { db *sql.DB; token, corsOrigin string; secureCookie bool; saaneiKey []byte }
 
 func New(db *sql.DB, token, corsOrigin string) http.Handler {
- s:=&Server{db:db,token:token,corsOrigin:corsOrigin,secureCookie:strings.EqualFold(strings.TrimSpace(os.Getenv("COOKIE_SECURE")),"true")}
+ s:=&Server{db:db,token:token,corsOrigin:corsOrigin,secureCookie:strings.EqualFold(strings.TrimSpace(os.Getenv("COOKIE_SECURE")),"true"),saaneiKey:decodeSaaneiKey(os.Getenv("PANEL_ENCRYPTION_KEY"))}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",s.health)
  mux.HandleFunc("POST /api/v1/auth/login",s.login)
@@ -40,6 +40,11 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("GET /api/v1/plan",s.getPlan)
  mux.HandleFunc("GET /api/v1/settings",s.getSettings)
  mux.HandleFunc("PUT /api/v1/settings",s.updateSettings)
+ mux.HandleFunc("GET /api/v1/saanei/panels",s.listSaaneiPanels)
+ mux.HandleFunc("POST /api/v1/saanei/panels",s.createSaaneiPanel)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/test",s.testSaaneiPanel)
+ mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds",s.listSaaneiInbounds)
+ mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}",s.deleteSaaneiPanel)
  mux.HandleFunc("POST /api/v1/license/activate",s.activateLicense)
  mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
  mux.HandleFunc("GET /api/v1/nodes/{id}",s.getNodeDetails)
