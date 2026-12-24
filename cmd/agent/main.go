@@ -19,7 +19,7 @@ import (
  "time"
 )
 
-const agentVersion = "0.12.0"
+const agentVersion = "0.13.0"
 
 type nodeInfo struct { ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`; CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`; NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`; PublicAddress string `json:"public_address"` }
 type enrollRequest struct { Token string `json:"token"`; ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"` }
@@ -123,6 +123,8 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   if err:=applyInboundPolicyRoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="inbound_policy_route_installed"}
  case "inbound_policy_route_remove":
   if err:=removeInboundPolicyRoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="inbound_policy_route_removed"}
+ case "inbound_policy_route_failover_check":
+  failoverResult,err:=checkInboundPolicyRouteFailover(cmd.Payload);if err!=nil{status="failed";result["error"]=err.Error()}else{for k,v:=range failoverResult{result[k]=v}}
  case "gre_route_failover_check":
   failoverResult,err:=checkGRERouteFailover(cmd.Payload);if err!=nil{status="failed";result["error"]=err.Error()}else{for k,v:=range failoverResult{result[k]=v}}
  case "wireguard_prepare":
