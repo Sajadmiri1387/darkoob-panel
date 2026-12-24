@@ -60,8 +60,9 @@ func (s *Server) resolvePolicyTunnel(ctx context.Context, tunnelID, localNode st
  if json.Unmarshal(raw,&cfg)!=nil { return inboundPolicyTunnel{},errors.New("GRE tunnel configuration is invalid") }
  ip:=net.ParseIP(strings.TrimSpace(cfg.RemoteTunnelIP))
  if ip==nil || ip.To4()==nil { return inboundPolicyTunnel{},errors.New("GRE remote tunnel IPv4 address is missing or invalid") }
- iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")
- if len(iface)>15 { iface=iface[:15] }
+ compactID:=strings.ReplaceAll(tunnelID,"-","")
+ if len(compactID)<8 { return inboundPolicyTunnel{},errors.New("GRE tunnel ID is invalid") }
+ iface:="dkgre"+compactID[:8]
  return inboundPolicyTunnel{ID:tunnelID,Interface:iface,PeerIP:ip.To4().String()},nil
 }
 
@@ -94,6 +95,7 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedOperator(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
  panelID:=strings.TrimSpace(r.PathValue("id"))
  inboundID:=strings.TrimSpace(r.PathValue("inboundID"))
+ if !parsePolicyInboundID(inboundID) { writeJSON(w,400,map[string]string{"error":"inbound ID must be a positive integer"});return }
  partner,partnerOK:=s.partnerSession(r)
  if partnerOK&&!s.partnerHasResource(r,partner.ID,"saanei_panel",panelID) { writeJSON(w,403,map[string]string{"error":"panel is not assigned to your account"}); return }
  var req struct {
@@ -134,7 +136,8 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
  if _,err=tx.ExecContext(ctx,`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,panelID,inboundID);err!=nil { writeJSON(w,500,map[string]string{"error":"could not lock inbound policy"});return }
  var mark sql.NullInt64
  var currentState string
- _=tx.QueryRowContext(ctx,`SELECT fwmark,state FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2 FOR UPDATE`,panelID,inboundID).Scan(&mark,&currentState)
+ lookupErr:=tx.QueryRowContext(ctx,`SELECT fwmark,state FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2 FOR UPDATE`,panelID,inboundID).Scan(&mark,&currentState)
+ if lookupErr!=nil&&lookupErr!=sql.ErrNoRows { writeJSON(w,500,map[string]string{"error":"could not inspect existing inbound policy"});return }
  if currentState!=""&&currentState!="draft"&&currentState!="failed" { writeJSON(w,409,map[string]string{"error":"only draft or failed policies can be edited until live reconciliation is enabled"});return }
  if req.Mode=="gre"&&!mark.Valid {
   if _,err=tx.ExecContext(ctx,`SELECT pg_advisory_xact_lock(hashtext($1),43000)`,nodeID);err!=nil { writeJSON(w,500,map[string]string{"error":"could not reserve policy mark"});return }
@@ -159,6 +162,7 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
 func (s *Server) deleteInboundPolicy(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedOperator(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"});return }
  panelID:=strings.TrimSpace(r.PathValue("id"));inboundID:=strings.TrimSpace(r.PathValue("inboundID"))
+ if !parsePolicyInboundID(inboundID) { writeJSON(w,400,map[string]string{"error":"inbound ID must be a positive integer"});return }
  if u,ok:=s.partnerSession(r);ok&&!s.partnerHasResource(r,u.ID,"saanei_panel",panelID) { writeJSON(w,403,map[string]string{"error":"panel is not assigned to your account"});return }
  res,err:=s.db.ExecContext(r.Context(),`DELETE FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2 AND state IN ('draft','failed')`,panelID,inboundID)
  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not delete inbound policy"});return }
