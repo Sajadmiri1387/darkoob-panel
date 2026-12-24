@@ -1,14 +1,31 @@
-# Tunnel engine roadmap
+# Tunnel engine status
 
-Planned adapters (not implemented in this foundation):
+## GRE over IPv4 — first executable adapter
 
-| Engine | Planned role |
-| --- | --- |
-| WireGuard | Encrypted site-to-site and multi-hop links |
-| GRE | Lightweight routed tunnel transport |
-| FRP | Reverse TCP/UDP forwarding |
-| Backhaul | TCP/UDP relay transport |
-| Xray | Proxy/inbound integration |
-| SSH | Restricted diagnostics and maintenance |
+The Linux Agent now supports a restricted GRE lifecycle:
+
+1. The panel queues a typed `gre_apply` command for each paired endpoint.
+2. Each Agent creates a deterministic `dkgreXXXXXXXX` interface using the public IPv4 pair.
+3. Each side assigns its configured point-to-point /31 tunnel address and brings the interface up.
+4. After both apply acknowledgements succeed, the panel queues `gre_verify` on both endpoints.
+5. Each Agent runs a bounded ICMP probe through its GRE interface.
+6. Only when both probes succeed does the panel mark the tunnel `active`.
+7. If either apply or verification fails, the panel queues `gre_rollback` on both endpoints. Successful cleanup ends in `failed`; an unsuccessful cleanup is marked `degraded`.
+
+The Agent accepts only these enumerated command types; it never executes shell text or arbitrary scripts. GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and the Agent service capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`. The updated installer grants only those capabilities to the dedicated Agent service account.
+
+**Network prerequisite:** allow IP protocol 47 (GRE) between the two public IPv4 addresses in both server firewalls and provider/security-group firewalls. GRE does not use a TCP or UDP port. The configured tunnel addresses are point-to-point; this first adapter does not change the default route or install arbitrary routes.
+
+An `active` GRE state means both interfaces are up and both peer probes passed at activation time. It does not imply that a default route or application traffic has been redirected.
+
+## Remaining adapters
+
+| Engine | Planned role | Status |
+| --- | --- | --- |
+| WireGuard | Encrypted site-to-site and multi-hop links | Not implemented |
+| FRP | Reverse TCP/UDP forwarding | Not implemented |
+| Backhaul | TCP/UDP relay transport | Not implemented |
+| Xray | Proxy/inbound integration | Not implemented |
+| SSH | Restricted diagnostics and maintenance | Not implemented |
 
 Transport and overlay are separate concepts. The planner must model encapsulation, encryption, routing, and port-forwarding as distinct layers.
