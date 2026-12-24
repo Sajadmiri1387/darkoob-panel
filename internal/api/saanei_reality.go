@@ -9,6 +9,7 @@ import (
  "fmt"
  "net"
  "net/http"
+ "net/url"
  "io"
  "strconv"
  "strings"
@@ -44,7 +45,16 @@ func (s *Server) createSaaneiRealityInbound(w http.ResponseWriter,r *http.Reques
  if _,err:=buildRealityInboundPayload(q,"validation-key","0123456789abcdef");err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":err.Error()});return}
  panelID:=r.PathValue("id")
  base,client,csrf,err:=s.saaneiPanelSession(r,panelID);if err!=nil{writeJSON(w,http.StatusForbidden,map[string]string{"error":err.Error()});return}
- ctx,cancel:=context.WithTimeout(r.Context(),30*time.Second);defer cancel()
+ ctx,cancel:=context.WithTimeout(r.Context(),45*time.Second);defer cancel()
+ probeForm:=url.Values{"target":{q.Dest},"sni":{q.ServerName},"xver":{"0"}}
+ probeResp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/server/scanRealityTarget",csrf,strings.NewReader(probeForm.Encode()),"application/x-www-form-urlencoded")
+ if err!=nil{writeJSON(w,http.StatusBadGateway,map[string]string{"error":"could not verify REALITY destination from the panel server"});return}
+ probeBody,err:=readSaaneiResponse(probeResp,1<<20)
+ if err!=nil{writeJSON(w,http.StatusBadGateway,map[string]string{"error":"live REALITY scanning is not supported by this panel version; upgrade the panel before automatic creation"});return}
+ var probeEnvelope saaneiEnvelope
+ var probe struct{Feasible bool `json:"feasible"`;Reason string `json:"reason"`;LatencyMS float64 `json:"latencyMs"`;TLSVersion string `json:"tlsVersion"`;H2 bool `json:"h2"`;X25519 bool `json:"x25519"`;CertValid bool `json:"certValid"`}
+ if json.Unmarshal(probeBody,&probeEnvelope)!=nil||!probeEnvelope.Success||json.Unmarshal(probeEnvelope.Obj,&probe)!=nil{writeJSON(w,http.StatusBadGateway,map[string]string{"error":"panel returned an invalid REALITY feasibility result"});return}
+ if !probe.Feasible{reason:=strings.TrimSpace(probe.Reason);if reason==""{reason="TLS 1.3, HTTP/2, X25519 or certificate checks did not pass"};writeJSON(w,http.StatusUnprocessableEntity,map[string]any{"error":"REALITY destination is not feasible from this server","reason":reason,"latency_ms":probe.LatencyMS});return}
  listResp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"")
  if err!=nil{writeJSON(w,http.StatusBadGateway,map[string]string{"error":"could not inspect existing inbounds"});return}
  listBody,err:=readSaaneiResponse(listResp,8<<20)
@@ -74,7 +84,7 @@ func (s *Server) createSaaneiRealityInbound(w http.ResponseWriter,r *http.Reques
  checkResp,checkErr:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"")
  if checkErr==nil{if b,e:=readSaaneiResponse(checkResp,8<<20);e==nil{var env saaneiEnvelope;if json.Unmarshal(b,&env)==nil&&env.Success{var rows []map[string]json.RawMessage;if json.Unmarshal(env.Obj,&rows)==nil{for _,row:=range rows{var remark string;var port int;var id int64;_ = json.Unmarshal(row["remark"],&remark);_ = json.Unmarshal(row["port"],&port);_ = json.Unmarshal(row["id"],&id);if remark==q.Remark&&port==q.Port{createdID=id;break}}}}}}
  w.Header().Set("Cache-Control","no-store")
- writeJSON(w,http.StatusCreated,map[string]any{"status":"created","inbound_id":createdID,"protocol":"vless","security":"reality","port":q.Port,"server_name":q.ServerName,"dest":q.Dest,"public_key":keys.PublicKey,"short_id":shortID,"flow":"xtls-rprx-vision","private_key_saved_on_panel":true,"warning":"Private key remains on the Saanei panel and is never returned."})
+ writeJSON(w,http.StatusCreated,map[string]any{"status":"created","inbound_id":createdID,"protocol":"vless","security":"reality","port":q.Port,"server_name":q.ServerName,"dest":q.Dest,"public_key":keys.PublicKey,"short_id":shortID,"flow":"xtls-rprx-vision","private_key_saved_on_panel":true,"warning":"Private key remains on the Saanei panel and is never returned.","verified":true,"probe_latency_ms":probe.LatencyMS,"probe_tls_version":probe.TLSVersion,"probe_h2":probe.H2,"probe_x25519":probe.X25519,"probe_certificate_valid":probe.CertValid})
 }
 
 func readSaaneiResponse(resp *http.Response,max int64)([]byte,error){
