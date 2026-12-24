@@ -1515,3 +1515,22 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .partner-issued-config pre{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font-size:11px;direction:ltr;text-align:left}
 .partner-issued-config button{justify-self:start;display:flex;align-items:center;gap:7px}
 @media(max-width:620px){.partner-provisioning-form{grid-template-columns:1fr}.partner-provisioning-summary{display:grid;grid-template-columns:1fr 1fr}.partner-provisioning-form button{width:100%;justify-content:center}}
+
+/* Cloudflare DNS workspace */
+.cloudflare-manager{display:grid;gap:16px}
+.cloudflare-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cloudflare-form label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+.cloudflare-form input:not([type=checkbox]),.cloudflare-form select,.cloudflare-actions select{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
+.cloudflare-check{display:flex!important;align-items:center;gap:8px}
+.cloudflare-form button{grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:8px}
+.cloudflare-list{display:grid;gap:10px}
+.cloudflare-list>article{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);min-width:0}
+.cloudflare-domain{display:flex;align-items:center;gap:10px;min-width:0}
+.cloudflare-domain>svg{color:var(--accent);flex-shrink:0}
+.cloudflare-domain>div{display:grid;gap:5px;min-width:0}
+.cloudflare-domain b{overflow-wrap:anywhere}
+.cloudflare-domain small{color:var(--muted);font-size:10px}
+.cloudflare-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cloudflare-actions select{min-width:190px}
+.cloudflare-actions button{display:flex;align-items:center;gap:6px}
+@media(max-width:720px){.cloudflare-form{grid-template-columns:1fr}.cloudflare-list>article{align-items:stretch;flex-direction:column}.cloudflare-actions{display:grid;grid-template-columns:1fr auto}.cloudflare-actions select{grid-column:1/-1;width:100%}.cloudflare-form button{width:100%;justify-content:center}}
