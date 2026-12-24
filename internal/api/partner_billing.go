@@ -188,7 +188,7 @@ func (s *Server) adjustPartnerWallet(w http.ResponseWriter,r *http.Request){
  var q struct{Amount string `json:"amount"`;Description string `json:"description"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Amount=strings.TrimSpace(q.Amount);q.Description=strings.TrimSpace(q.Description)
- if len(q.Amount)<2||len(q.Amount)>16||len(q.Description)==0||len(q.Description)>500{writeJSON(w,400,map[string]string{"error":"amount and description are required"});return}
+ if len(q.Amount)<1||len(q.Amount)>17||len(q.Description)==0||len(q.Description)>500{writeJSON(w,400,map[string]string{"error":"amount and description are required"});return}
  positive:=strings.HasPrefix(q.Amount,"+");negative:=strings.HasPrefix(q.Amount,"-");amount:=strings.TrimPrefix(strings.TrimPrefix(q.Amount,"+"),"-")
  if !validPartnerMoney(amount)||amount=="0"||amount=="0.0"||amount=="0.00"{writeJSON(w,400,map[string]string{"error":"invalid non-zero wallet adjustment"});return}
  if negative{amount="-"+amount}else if positive{amount="+"+amount}
