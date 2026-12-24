@@ -139,8 +139,11 @@ BEGIN
 END $;
 CREATE INDEX IF NOT EXISTS idx_tunnel_routes_node_cidr ON tunnel_routes(node_id,destination_cidr);
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_paths JSONB NOT NULL DEFAULT '[]'::jsonb;
+
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_interface TEXT;
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_peer_ip INET;
+UPDATE tunnel_routes SET backup_paths=jsonb_build_array(jsonb_build_object('tunnel_id',backup_tunnel_id::text,'interface',backup_interface,'peer_ip',host(backup_peer_ip))) WHERE backup_tunnel_id IS NOT NULL AND backup_paths='[]'::jsonb;
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS failover_state TEXT NOT NULL DEFAULT 'primary';
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ;
