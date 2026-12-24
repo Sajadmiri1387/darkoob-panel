@@ -1726,3 +1726,80 @@ button:not(.dk-button-nav button){font-family:Vazirmatn,sans-serif}
 @media(max-width:900px){.ref-user{gap:12px}.ref-brand{min-width:0}.ref-brand img{width:120px}.header-server-pill{display:none}.dk-button-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.dk-button-nav button{width:100%;padding:9px 6px;font-size:9px}}
 @media(max-width:560px){.ref-header{align-items:flex-start;min-height:0;padding:10px 12px!important}.ref-user{align-items:flex-start;flex-direction:column;gap:7px}.ref-brand img{width:108px;height:34px}.ref-brand>div{display:none}.header-title{padding:0;border:0}.header-title b{font-size:11px}.header-title small{font-size:8px}.ref-top-actions{gap:5px}.ref-language button{padding:6px 8px!important}.ops-main{padding:12px 10px 22px!important}.dk-button-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}.dk-button-nav button{min-height:42px;font-size:9px}.dk-page-title{padding:14px;align-items:flex-start}.dk-page-title h2{font-size:17px}.ops-footer{flex-wrap:wrap;gap:6px}}
 @media(prefers-reduced-motion:reduce){.dk-button-nav button{transition:none}}
+
+
+/* Darkoob responsive scale, readable typography and consistent page frame */
+:root{font-size:16px}
+html{font-size:clamp(14px,calc(13px + .18vw),16px);text-size-adjust:100%;-webkit-text-size-adjust:100%}
+body{overflow-x:hidden}
+.ops-app{width:100%;min-height:100vh;min-height:100dvh}
+.ops-main{width:100%;max-width:1680px;min-height:calc(100vh - 76px);min-height:calc(100dvh - 76px);margin-inline:auto}
+.ops-content{width:100%;min-width:0;min-height:calc(100vh - 270px);min-height:calc(100dvh - 270px)}
+.ops-content>*{min-width:0}
+.dk-page-title{min-height:112px;align-items:center}
+.dk-page-title h2{font-size:clamp(19px,1.35vw,24px)!important;line-height:1.55}
+.dk-page-title p{line-height:1.9}
+.ops-app :is(p,span,small,label,button,input,select,textarea,time,code,th,td,li){font-size:max(12px,1em)!important}
+.ops-app :is(h1,h2,h3,h4,b,strong){font-size:max(14px,1em)!important}
+.ops-app :is(p,span,small,label,button,time,code,th,td,li){line-height:1.75}
+.ops-app :is(input,select,textarea){min-height:42px}
+.ops-app :is(button,.primary,.secondary-action,.outline,.text-btn){min-height:38px}
+.ops-app :is(.panel,.topology-panel,.traffic-panel,.plans,.account-panel,.settings-panel,.users-panel,.event-panel,.node-wrap,.tunnel-item,.dk-surface){min-width:0}
+.ops-app :is(.stats,.dashboard-grid,.content-grid,.module-grid,.plan-cards,.partner-client-row,.node-detail){min-width:0}
+.ops-app :is(.node-info,.event-copy,.partner-client-identity,.partner-client-quota,.dk-page-title>div){min-width:0}
+.ops-app :is(p,span,small,b,strong,code){overflow-wrap:anywhere}
+.ref-brand{flex-shrink:0;gap:10px!important}
+.ref-brand>div{display:grid!important;gap:3px;min-width:0}
+.ref-brand b{font-size:14px!important;line-height:1.5}
+.ref-brand small{font-size:11px!important;letter-spacing:.3px}
+.ref-brand img{width:clamp(112px,11vw,158px)!important;height:48px!important}
+.ref-header{min-height:78px}
+.header-title{min-width:0}
+.header-title b{font-size:14px!important}
+.header-title small{font-size:12px!important}
+.dk-button-nav button{font-size:12px!important;min-height:44px}
+.ops-context{font-size:12px!important;line-height:1.8}
+.ops-footer{font-size:12px!important;line-height:1.8}
+@media(max-width:900px){
+ .ops-main{padding:14px clamp(12px,2.2vw,22px) 24px!important}
+ .ref-header{min-height:72px}
+ .ref-brand img{width:clamp(104px,15vw,136px)!important;height:42px!important}
+ .ref-brand b{font-size:13px!important}
+ .ref-brand small{font-size:11px!important}
+ .dk-button-nav{grid-template-columns:repeat(auto-fit,minmax(135px,1fr));}
+ .dk-button-nav button{font-size:12px!important}
+ .ops-content{min-height:calc(100dvh - 245px)}
+}
+@media(max-width:560px){
+ .ref-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 12px!important}
+ .ref-user{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:center;gap:8px;min-width:0}
+ .ref-brand{min-width:0!important;display:flex;gap:6px!important;padding:0!important;margin:0!important;border:0!important;background:none!important}
+ .ref-brand img{width:86px!important;height:38px!important}
+ .ref-brand>div{display:grid!important;gap:0}
+ .ref-brand b{font-size:11px!important;max-width:100px;white-space:normal}
+ .ref-brand small{font-size:9px!important}
+ .header-title{padding-inline-start:8px;padding-inline-end:0;border-right:1px solid var(--line);min-width:0}
+ .header-title b{font-size:12px!important;white-space:normal}
+ .header-title small{font-size:10px!important;white-space:normal}
+ .header-server-pill{display:none}
+ .ref-top-actions{gap:4px}
+ .ref-language button{font-size:11px!important}
+ .ops-main{padding:10px 10px 20px!important}
+ .dk-button-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:8px}
+ .dk-button-nav button{min-height:44px;padding:8px 6px;font-size:12px!important}
+ .dk-page-title{min-height:0;padding:14px;gap:8px}
+ .dk-page-title h2{font-size:19px!important}
+ .dk-page-title p{font-size:12px!important}
+ .ops-content{min-height:calc(100dvh - 250px)}
+ .ops-footer{font-size:11px!important}
+}
+@media(max-width:360px){
+ .ref-header{grid-template-columns:minmax(0,1fr) auto}
+ .ref-brand img{width:72px!important}
+ .ref-brand b{font-size:10px!important;max-width:84px}
+ .header-title b{font-size:11px!important}
+ .ref-language button{padding:5px 6px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .ops-app *,.ops-app *:before,.ops-app *:after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
