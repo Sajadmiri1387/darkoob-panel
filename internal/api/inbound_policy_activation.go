@@ -67,10 +67,12 @@ func (s *Server) runInboundPolicyWorker() {
 }
 
 func (s *Server) processNextInboundPolicy(ctx context.Context) error {
+ // Recover a worker lease left behind by a process restart. Reapplying is idempotent.
+ if _,err:=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET xray_status='queued',updated_at=now() WHERE state='applying' AND agent_status='installed' AND xray_status='applying' AND updated_at<now()-interval '5 minutes'`);err!=nil{return err}
  var id,panelID,inboundTag string;var mark int64
  err:=s.db.QueryRowContext(ctx,`WITH candidate AS (
   SELECT id FROM saanei_inbound_policies WHERE state='applying' AND agent_status='installed' AND xray_status='queued'
-  ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1
+  ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED
  )
  UPDATE saanei_inbound_policies p SET xray_status='applying',updated_at=now()
  FROM candidate WHERE p.id=candidate.id
