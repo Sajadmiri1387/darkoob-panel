@@ -268,6 +268,18 @@ ALTER TABLE partner_ledger DROP CONSTRAINT IF EXISTS partner_ledger_entry_type_c
 ALTER TABLE partner_ledger ADD CONSTRAINT partner_ledger_entry_type_check CHECK(entry_type IN ('sale','adjustment','payout'));
 
 
+CREATE TABLE IF NOT EXISTS cloudflare_connections (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ name TEXT NOT NULL,
+ zone_id TEXT NOT NULL,
+ domain TEXT NOT NULL,
+ record_type TEXT NOT NULL CHECK(record_type IN ('A','AAAA')),
+ proxied BOOLEAN NOT NULL DEFAULT false,
+ token_ciphertext BYTEA NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(zone_id,domain,record_type)
+);
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {
