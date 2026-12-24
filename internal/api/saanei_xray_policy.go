@@ -48,6 +48,9 @@ func jsonEqual(a, b any) bool {
 func addManagedXrayInboundPolicy(raw []byte, inboundTag string, mark uint32) ([]byte, error) {
  config, err := decodeXrayConfig(raw); if err != nil { return nil, err }
  outbound, rule, err := managedXrayPolicyObjects(inboundTag, mark); if err != nil { return nil, err }
+ inboundExists := false
+ for _, item := range config["inbounds"].([]any) { inbound, ok := item.(map[string]any); if !ok { return nil, errors.New("Xray inbounds contains an invalid entry") }; if inbound["tag"] == strings.TrimSpace(inboundTag) { inboundExists = true } }
+ if !inboundExists { return nil, errors.New("inbound tag does not exist in the current Xray config") }
  outbounds := config["outbounds"].([]any)
  outboundTag := outbound["tag"].(string)
  outboundFound := false
