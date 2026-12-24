@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"encoding/json"
 	"net"
 	"os"
 	"os/exec"
@@ -29,6 +30,72 @@ func wireGuardKeyPath(iface string) (string, error) {
 	dir := filepath.Join(filepath.Dir(tokenFile), "wireguard")
 	if err := os.MkdirAll(dir, 0700); err != nil { return "", fmt.Errorf("create WireGuard key directory: %w", err) }
 	return filepath.Join(dir, iface+".key"), nil
+}
+
+func wireGuardStatePath(iface string) (string, error) {
+	keyPath, err := wireGuardKeyPath(iface)
+	if err != nil { return "", err }
+	return strings.TrimSuffix(keyPath, ".key") + ".json", nil
+}
+
+func persistWireGuardState(iface string, p map[string]any) error {
+	path, err := wireGuardStatePath(iface)
+	if err != nil { return err }
+	state := map[string]any{
+		"interface": iface,
+		"local_address": stringField(p, "local_address"),
+		"peer_address": stringField(p, "peer_address"),
+		"listen_port": p["listen_port"],
+		"peer_public_key": stringField(p, "peer_public_key"),
+		"peer_endpoint": stringField(p, "peer_endpoint"),
+	}
+	raw, err := json.Marshal(state)
+	if err != nil { return err }
+	if info, e := os.Lstat(path); e == nil && (!info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
+		return fmt.Errorf("WireGuard state path is not a regular file")
+	} else if e != nil && !os.IsNotExist(e) { return e }
+	if err := os.WriteFile(path, raw, 0600); err != nil { return fmt.Errorf("persist WireGuard recovery state: %w", err) }
+	return os.Chmod(path, 0600)
+}
+
+// restoreWireGuardState reapplies active local peers after Agent or host restart.
+// The private key remains in its separate mode-0600 file and is never serialized.
+func restoreWireGuardState() error {
+	tokenFile := strings.TrimSpace(os.Getenv("DARKOOB_TOKEN_FILE"))
+	if tokenFile == "" {
+		home, err := os.UserHomeDir()
+		if err != nil { return err }
+		tokenFile = filepath.Join(home, ".config", "darkoob-agent", "node-token")
+	}
+	dir := filepath.Join(filepath.Dir(tokenFile), "wireguard")
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) { return nil }
+	if err != nil { return err }
+	var failures []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") { continue }
+		path := filepath.Join(dir, entry.Name())
+		info, err := os.Lstat(path)
+		if err != nil { failures = append(failures, entry.Name()+": "+err.Error()); continue }
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			failures = append(failures, entry.Name()+": refusing non-regular recovery file")
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil { failures = append(failures, entry.Name()+": "+err.Error()); continue }
+		var payload map[string]any
+		if err = json.Unmarshal(raw, &payload); err != nil {
+			failures = append(failures, entry.Name()+": invalid recovery JSON")
+			continue
+		}
+		if stringField(payload, "interface")+".json" != entry.Name() {
+			failures = append(failures, entry.Name()+": interface name does not match recovery file")
+			continue
+		}
+		if err = applyWireGuard(payload); err != nil { failures = append(failures, entry.Name()+": "+err.Error()) }
+	}
+	if len(failures) > 0 { return fmt.Errorf("WireGuard recovery incomplete: %s", strings.Join(failures, "; ")) }
+	return nil
 }
 
 func validateWireGuard(p map[string]any) (iface, localAddress, peerAddress string, listenPort int, err error) {
@@ -133,6 +200,7 @@ func applyWireGuard(p map[string]any) error {
 	out, err := exec.Command(wg, "set", iface, "private-key", keyPath, "listen-port", strconv.Itoa(listenPort),
 		"peer", peerKey, "endpoint", net.JoinHostPort(host, portText), "allowed-ips", peerAddress, "persistent-keepalive", "25").CombinedOutput()
 	if err != nil { return cleanup(fmt.Errorf("configure WireGuard peer: %s", strings.TrimSpace(string(out)))) }
+	if err = persistWireGuardState(iface, p); err != nil { return cleanup(err) }
 	return nil
 }
 
@@ -176,5 +244,7 @@ func rollbackWireGuard(p map[string]any) error {
 	}
 	keyPath, err := wireGuardKeyPath(iface); if err != nil { return err }
 	if err = os.Remove(keyPath); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove WireGuard private key: %w", err) }
+	statePath, err := wireGuardStatePath(iface); if err != nil { return err }
+	if err = os.Remove(statePath); err != nil && !os.IsNotExist(err) { return fmt.Errorf("remove WireGuard recovery state: %w", err) }
 	return nil
 }
