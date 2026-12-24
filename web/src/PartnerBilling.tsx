@@ -24,6 +24,17 @@ export default function PartnerBilling(){
  async function addCustomer(e:React.FormEvent){
   e.preventDefault();setBusy(true);try{const r=await fetch('/api/v1/partner/customers',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone,email})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ثبت مشتری ناموفق بود');setName('');setPhone('');setEmail('');setCustomerID(d.id);setMessage('مشتری ثبت شد.');await load()}catch(e){setMessage(e instanceof Error?e.message:'خطا')}finally{setBusy(false)}
  }
+ async function editCustomer(customer:Customer){
+  const nextName=window.prompt('نام مشتری',customer.name);if(nextName===null)return
+  const nextPhone=window.prompt('شماره تماس',customer.phone||'');if(nextPhone===null)return
+  const nextEmail=window.prompt('ایمیل',customer.email||'');if(nextEmail===null)return
+  const nextNote=window.prompt('یادداشت',customer.note||'');if(nextNote===null)return
+  setBusy(true);try{const r=await fetch('/api/v1/partner/customers/'+customer.id,{method:'PATCH',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nextName,phone:nextPhone,email:nextEmail,note:nextNote})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ویرایش مشتری ناموفق بود');setMessage('اطلاعات مشتری بروزرسانی شد.');await load()}catch(e){setMessage(e instanceof Error?e.message:'خطا')}finally{setBusy(false)}
+ }
+ async function deleteCustomer(customer:Customer){
+  if(!window.confirm('مشتری '+customer.name+' حذف شود؟ در صورت داشتن سابقه فروش حذف امکان‌پذیر نیست.'))return
+  setBusy(true);try{const r=await fetch('/api/v1/partner/customers/'+customer.id,{method:'DELETE',credentials:'include'});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'حذف مشتری ناموفق بود')}setMessage('مشتری حذف شد.');if(customerID===customer.id)setCustomerID('');await load()}catch(e){setMessage(e instanceof Error?e.message:'خطا')}finally{setBusy(false)}
+ }
  async function createSale(e:React.FormEvent){
   e.preventDefault();if(!customerID||!serviceKey)return;setBusy(true);try{const r=await fetch('/api/v1/partner/sales',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer_id:customerID,service_key:serviceKey,quantity:Number(quantity)})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ثبت فروش ناموفق بود');setMessage('فروش ثبت شد · مبلغ '+d.total_amount+' · پورسانت '+d.commission_amount);await load()}catch(e){setMessage(e instanceof Error?e.message:'خطا')}finally{setBusy(false)}
  }
@@ -39,7 +50,7 @@ export default function PartnerBilling(){
   <div className="partner-billing-grid">
    <section className="dk-surface"><div className="panel-head"><div><h3>ثبت مشتری جدید</h3><span>دفتر مشتریان اختصاصی این همکار</span></div></div>
     <form className="partner-create" onSubmit={addCustomer}><label>نام مشتری<input value={name} onChange={e=>setName(e.target.value)} required maxLength={120}/></label><label>شماره تماس<input value={phone} onChange={e=>setPhone(e.target.value)} maxLength={40}/></label><label>ایمیل<input type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label><button className="primary" disabled={busy||!name.trim()}><Plus size={15}/> ثبت مشتری</button></form>
-    <div className="partner-billing-list">{customers.map(c=><article key={c.id}><b>{c.name}</b><small>{c.phone||c.email||'بدون اطلاعات تماس'}</small><span>{sales.filter(s=>s.customer_id===c.id).length} فروش</span></article>)}{!customers.length&&<p className="account-message">هنوز مشتری ثبت نشده است.</p>}</div>
+    <div className="partner-billing-list">{customers.map(c=><article key={c.id}><div><b>{c.name}</b><small>{c.phone||c.email||'بدون اطلاعات تماس'}</small><small>{sales.filter(s=>s.customer_id===c.id).length} فروش</small></div><div className="partner-customer-actions"><button type="button" className="outline" disabled={busy} onClick={()=>void editCustomer(c)}>ویرایش</button><button type="button" className="danger" disabled={busy} onClick={()=>void deleteCustomer(c)}>حذف</button></div></article>)}{!customers.length&&<p className="account-message">هنوز مشتری ثبت نشده است.</p>}</div>
    </section>
    <section className="dk-surface"><div className="panel-head"><div><h3>ثبت فروش</h3><span>مبلغ و پورسانت از تعرفه اختصاصی محاسبه می‌شود</span></div></div>
     <form className="partner-create" onSubmit={createSale}><label>مشتری<select value={customerID} onChange={e=>setCustomerID(e.target.value)} required><option value="">انتخاب مشتری</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>خدمت / محصول<select value={serviceKey} onChange={e=>setServiceKey(e.target.value)} required><option value="">انتخاب تعرفه</option>{prices.filter(p=>p.enabled).map(p=><option key={p.service_key} value={p.service_key}>{p.name} · {p.sale_price}</option>)}</select></label><label>تعداد<input type="number" min="1" max="10000" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
