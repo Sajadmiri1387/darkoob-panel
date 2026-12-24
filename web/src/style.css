@@ -1792,3 +1792,41 @@ button:not(.dk-button-nav button){font-family:Vazirmatn,sans-serif}
 }
 @media(max-width:360px){.engine-choice-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.ops-app .engine-choice-grid button{transition:none!important}}
+
+
+/* Darkoob UI consistency: shared page frame, legible typography and tunnel engine controls */
+.ops-app{--dk-page-max:1600px;width:100%;min-width:320px;min-height:100dvh;overflow-x:clip;font-size:clamp(14px,.92vw,16px)!important}
+.ops-body{width:100%;min-width:0}
+.ops-main{min-width:0;width:100%;max-width:none}
+.ops-content{width:100%!important;max-width:var(--dk-page-max,1600px)!important;margin-inline:auto!important;padding:clamp(18px,2vw,32px) clamp(14px,2.2vw,36px) 38px!important;min-width:0!important;box-sizing:border-box!important}
+.ops-content>*{min-width:0;max-width:100%;box-sizing:border-box}
+.ops-content .dk-page-title{min-height:116px;display:flex;align-items:center;box-sizing:border-box;margin:0 0 20px!important;padding:clamp(16px,1.6vw,24px)!important}
+.ops-content .dk-page-title h2{font-size:clamp(21px,1.55vw,26px)!important;line-height:1.55}
+.ops-content .dk-page-title p{font-size:clamp(12px,.9vw,14px)!important;line-height:1.9}
+.ops-content .dk-page-title>div>span{font-size:11px!important;letter-spacing:.5px}
+.ops-content .panel-head h3,.ops-content .panel-head b{font-size:clamp(15px,1vw,17px)}
+.ops-content .panel-head span,.ops-content .panel-head small{font-size:13px!important;line-height:1.8}
+.ops-content label{font-size:13px!important;line-height:1.7}
+.ops-content input,.ops-content select,.ops-content textarea{font-size:13px!important;min-height:42px}
+.ops-content button{font-size:13px}
+.ops-content small,.ops-content .account-hint,.ops-content .muted,.ops-content .node-info>span,.ops-content .node-info>small,.ops-content .stat-foot,.ops-content .ops-context-date{font-size:max(11px,.82em)!important;line-height:1.7}
+.ops-content .panel,.ops-content .dk-surface,.ops-content .saanei-workspace,.ops-content .plans,.ops-content .account-panel,.ops-content .topology-panel,.ops-content .traffic-panel{width:100%;max-width:100%;box-sizing:border-box}
+.ref-brand-header{display:flex!important;align-items:center!important;gap:10px!important;min-width:0!important}
+.ref-brand-header img{width:104px!important;height:42px!important;flex:0 0 auto!important;object-fit:contain!important}
+.ref-brand-header>div{display:block!important;min-width:0!important}
+.ref-brand-header b{display:block!important;font-size:14px!important;line-height:1.5!important;white-space:nowrap!important;color:#f1f5fb!important}
+.ref-brand-header small{display:block!important;font-size:11px!important;line-height:1.5!important;color:#94a8bf!important}
+.rail-brand{min-height:78px}
+.rail-brand img{width:76px;height:54px;max-width:46%;object-fit:contain;flex:none}
+.rail-brand b{font-size:15px!important;line-height:1.6}
+.rail-brand small{font-size:11px!important;line-height:1.6}
+.engine-picker{grid-column:1/-1;min-width:0}
+.engine-picker-label{display:block;margin-bottom:9px;font-size:14px!important;font-weight:700;color:var(--text,#eaf2ff)}
+.engine-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;width:100%}
+.engine-choice-grid button{min-width:0;min-height:76px;padding:12px!important;border-radius:13px!important}
+.engine-choice-grid button b{font-size:14px!important}
+.engine-choice-grid button small{font-size:11px!important}
+@media(max-width:1250px) and (min-width:901px){.ops-body{grid-template-columns:minmax(0,1fr) 230px!important}.ops-rail.ref-rail{width:230px!important;max-width:230px!important}.engine-choice-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.ops-content{padding:18px clamp(12px,3vw,24px) 30px!important}.ops-content .dk-page-title{min-height:104px}.engine-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.ref-brand-header img{width:82px!important;height:36px!important}.ref-brand-header b{font-size:13px!important}.ref-brand-header small{font-size:10px!important}.ops-content{padding:14px 10px 24px!important}.ops-content .dk-page-title{min-height:unset;margin-bottom:14px!important;padding:14px!important}.ops-content .dk-page-title h2{font-size:21px!important}.ops-content .dk-page-title p{font-size:12px!important}.ops-content .panel{padding:14px!important}.engine-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.engine-choice-grid button{min-height:68px;padding:9px!important}.engine-choice-grid button b{font-size:13px!important}.ops-footer{font-size:11px!important}}
+@media(prefers-reduced-motion:reduce){.ops-content{animation:none!important}}
