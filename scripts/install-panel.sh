@@ -43,7 +43,7 @@ else
   EMAIL="admin-$(openssl rand -hex 4)@darkoob.local"
   PASS=$(openssl rand -hex 24)
 fi
-SECRET=$(openssl rand -hex 24); API_TOKEN=$(openssl rand -hex 32); DBPASS=$(openssl rand -hex 24); LOGIN="/$SECRET/login"
+SECRET=$(openssl rand -hex 24); API_TOKEN=$(openssl rand -hex 32); PANEL_ENCRYPTION_KEY=$(openssl rand -hex 32); DBPASS=$(openssl rand -hex 24); LOGIN="/$SECRET/login"
 apt-get update -y
 apt-get install -y ca-certificates curl gnupg git build-essential postgresql postgresql-contrib openssl
 ARCH=$(dpkg --print-architecture)
@@ -77,6 +77,7 @@ systemd_quote(){ local value="$1"; value="${value//\\/\\\\}"; value="${value//\"
 cat >"$ETC/panel.env" <<EOF
 HTTP_ADDR=127.0.0.1:$PORT
 API_TOKEN=$API_TOKEN
+PANEL_ENCRYPTION_KEY=$PANEL_ENCRYPTION_KEY
 DATABASE_URL=postgres://$DBUSER:$DBPASS@127.0.0.1:5432/$DB?sslmode=disable
 OWNER_EMAIL=$(systemd_quote "$EMAIL")
 OWNER_PASSWORD=$(systemd_quote "$PASS")
