@@ -195,7 +195,13 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
  wireguardDegraded:=map[string]bool{}
  for _,e:=range all{
   var p struct{TunnelID string `json:"tunnel_id"`;Interface string `json:"interface"`}
-  _=json.Unmarshal(e.payload,&p);if p.TunnelID==""{continue}
+  _=json.Unmarshal(e.payload,&p)
+  if strings.HasPrefix(e.kind,"inbound_policy_route_") {
+   var policyMeta map[string]any;_=json.Unmarshal(e.payload,&policyMeta);policyID,_:=policyMeta["policy_id"].(string)
+   if policyID!="" { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET state='degraded',agent_status='command_expired',last_error='Agent route command expired without acknowledgement; verify host state before retrying',updated_at=now() WHERE id=$1::uuid AND state IN ('applying','removing')",policyID);err!=nil{return err} }
+   continue
+  }
+  if p.TunnelID==""{continue}
   if e.kind=="gre_apply"||e.kind=="gre_verify"{rollback[p.TunnelID]=p.Interface}
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
   if e.kind=="wireguard_prepare"||e.kind=="wireguard_apply"||e.kind=="wireguard_verify"{wireguardRollback[p.TunnelID]=p.Interface}
