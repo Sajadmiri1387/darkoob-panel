@@ -19,7 +19,7 @@ import (
  "time"
 )
 
-const agentVersion = "0.10.0"
+const agentVersion = "0.11.0"
 
 type nodeInfo struct { ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`; CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`; NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`; PublicAddress string `json:"public_address"` }
 type enrollRequest struct { Token string `json:"token"`; ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"` }
@@ -59,6 +59,12 @@ func main() {
 }
 
 
+func normalizePublicIP(raw string)string{
+ ip:=net.ParseIP(strings.TrimSpace(raw))
+ if ip==nil||!ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsUnspecified(){return ""}
+ return ip.String()
+}
+
 func discoverPublicIP(client *http.Client)(string,error){
  endpoints:=[]string{"https://api.ipify.org","https://checkip.amazonaws.com"}
  var lastErr error
@@ -71,9 +77,9 @@ func discoverPublicIP(client *http.Client)(string,error){
   body,readErr:=io.ReadAll(io.LimitReader(resp.Body,128));resp.Body.Close();cancel()
   if readErr!=nil{lastErr=readErr;continue}
   if resp.StatusCode<200||resp.StatusCode>=300{lastErr=fmt.Errorf("public IP service returned HTTP %d",resp.StatusCode);continue}
-  ip:=net.ParseIP(strings.TrimSpace(string(body)))
-  if ip==nil||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsUnspecified(){lastErr=fmt.Errorf("public IP service returned a non-public address");continue}
-  return ip.String(),nil
+  ip:=normalizePublicIP(string(body))
+  if ip==""{lastErr=fmt.Errorf("public IP service returned a non-public address");continue}
+  return ip,nil
  }
  if lastErr==nil{lastErr=fmt.Errorf("public IP discovery failed")}
  return "",lastErr
