@@ -2,25 +2,24 @@ package api
 
 import (
  "context"
- "database/sql"
  "encoding/json"
  "fmt"
- "time"
 )
 
 func (s *Server) queueInboundPolicyHealthChecks(ctx context.Context) error {
- rows,err:=s.db.QueryContext(ctx,`SELECT p.id::text,p.node_id,p.primary_tunnel_id::text,p.backup_tunnel_ids,p.fwmark,COALESCE(p.last_active_tunnel_id::text,p.primary_tunnel_id::text)
+ rows,err:=s.db.QueryContext(ctx,`SELECT p.id::text,p.node_id,p.primary_tunnel_id::text,p.backup_tunnel_ids,p.fwmark,COALESCE(p.last_active_tunnel_id::text,p.primary_tunnel_id::text),COALESCE(n.agent_version,'')
  FROM saanei_inbound_policies p JOIN nodes n ON n.id=p.node_id
  WHERE p.state='active' AND p.mode='gre' AND p.next_health_check_at<=now()
- AND n.status='online' AND n.last_seen_at>now()-interval '90 seconds' AND COALESCE(n.agent_version,'') >= '0.13.0'
+ AND n.status='online' AND n.last_seen_at>now()-interval '90 seconds'
  AND NOT EXISTS(SELECT 1 FROM node_commands c WHERE c.command_type='inbound_policy_route_failover_check' AND c.payload->>'policy_id'=p.id::text AND c.status IN ('queued','leased'))
  ORDER BY p.next_health_check_at LIMIT 25`)
  if err!=nil{return err}
- type candidate struct{id,node,primary,lastActive string;backups []byte;mark int64}
+ type candidate struct{id,node,primary,lastActive,version string;backups []byte;mark int64}
  candidates:=make([]candidate,0)
- for rows.Next(){var v candidate;if err=rows.Scan(&v.id,&v.node,&v.primary,&v.backups,&v.mark,&v.lastActive);err!=nil{rows.Close();return err};candidates=append(candidates,v)}
+ for rows.Next(){var v candidate;if err=rows.Scan(&v.id,&v.node,&v.primary,&v.backups,&v.mark,&v.lastActive,&v.version);err!=nil{rows.Close();return err};candidates=append(candidates,v)}
  if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
  for _,v:=range candidates {
+  if !agentVersionAtLeast(v.version,"0.13.0"){continue}
   primary,err:=s.resolvePolicyTunnelForHealth(ctx,v.primary,v.node)
   if err!=nil { _,_=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='path_config_invalid',last_error=$2,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'`,v.id,err.Error());continue }
   var backupIDs []string
@@ -49,5 +48,3 @@ func (s *Server) markInboundPolicyHealthCheckFailed(ctx context.Context,policyID
  _,_=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='check_failed',last_error=$2,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'`,policyID,cause)
 }
 
-var _ = sql.ErrNoRows
-var _ = time.Second
