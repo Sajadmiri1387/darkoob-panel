@@ -36,7 +36,7 @@ func TestTunnelEngineImplemented(t *testing.T) {
 		want   bool
 	}{
 		{engine: "gre", want: true},
-		{engine: "wireguard", want: false},
+		{engine: "wireguard", want: true},
 		{engine: "frp", want: false},
 		{engine: "backhaul", want: false},
 		{engine: "tcp-forward", want: false},
