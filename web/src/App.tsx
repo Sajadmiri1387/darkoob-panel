@@ -5,7 +5,7 @@ import CloudflareManager from './CloudflareManager'
 import TunnelSales from './TunnelSales'
 import TunnelRedeem from './TunnelRedeem'
 import SaaneiInboundBuilder from './SaaneiInboundBuilder'
-import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, WandSparkles, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
+import { Activity, ArrowDownUp, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, WandSparkles, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
@@ -437,18 +437,18 @@ export default function App() {
   }
  }
  return <div className="ops-app" data-theme="dark" dir={language==='fa'?'rtl':'ltr'} lang={language}>
-   <header className="ops-header ref-header"><div className="ref-user"><div className="ref-brand ref-brand-header"><img src={import.meta.env.BASE_URL+'branding/darkoob-brand.svg'} alt="لوگوی رسمی دارکوب" decoding="async"/><div><b>{productName}</b><small>Darkoob Panel</small></div></div><div className="header-title"><b>{page[1]}</b><small>{language==='fa'?'مرکز کنترل زیرساخت دارکوب':'Darkoob infrastructure control center'}</small></div><span className="header-server-pill"><i/> {language==='fa'?'نمای کلی سرورها':'Server overview'}</span></div><div className="ref-top-actions"><button className="ops-mobile-menu" type="button" aria-label="باز کردن منوی اصلی" aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(v=>!v)}><PanelsTopLeft size={20}/></button><button className="ops-icon-button" type="button" aria-label="مشاهده رویدادها" title="مشاهده رویدادها" onClick={()=>go('events')}><Bell size={19}/><i/></button><div className="ref-language" role="group" aria-label="Language"><button type="button" className={language==='fa'?'selected':''} aria-pressed={language==='fa'} onClick={()=>setLanguage('fa')}>فارسی</button><button type="button" className={language==='en'?'selected':''} aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button></div></div></header>
    <div className="ops-body">
     <main className="ops-main">
      {active!=="overview"&&<div className="ops-context"><div><span>دارکوب / فضای کاری اصلی</span><b>{page[1]}</b></div><div className="ops-context-right"><span className="ops-context-live"><i/> همگام‌سازی خودکار</span><span className="ops-context-date">NETWORK CONTROL PLANE</span></div></div>}
+      <button className="ops-mobile-menu dk-floating-menu" type="button" aria-label={language==='fa'?'باز کردن منوی اصلی':'Open main navigation'} aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(v=>!v)}><PanelsTopLeft size={20}/></button>
      <div className="ops-content" key={active}><PageContent/></div>
      <footer className="ops-footer"><span>© DARKOOB PANEL</span><span>زیرساخت، ارتباطات و پایش در یک محیط عملیاتی</span></footer>
     </main>
     <aside className={'ops-rail ref-rail '+(mobileNavOpen?'is-open':'')} aria-label={language==='fa'?'منوی اصلی':'Main navigation'}>
-     <div className="rail-brand"><img src={import.meta.env.BASE_URL+'branding/darkoob-brand.svg'} alt="لوگوی رسمی دارکوب" decoding="async"/><div><b>{productName}</b><small>Darkoob Panel</small></div></div>
+     <div className="rail-brand"><img src={import.meta.env.BASE_URL+'branding/darkoob-original-logo.svg'} alt="لوگوی رسمی دارکوب" decoding="async"/><div><b>{productName}</b><small>Darkoob Panel</small></div></div>
      <div className="ops-rail-label">{language==='fa'?'منوی اصلی':'MAIN MENU'}</div>
      <nav>{items.map(([id,label,Icon])=><button key={id} type="button" onClick={()=>go(id)} className={active===id?'active':''} aria-current={active===id?'page':undefined}><Icon size={18}/><span>{label}</span></button>)}</nav>
-     <div className="ops-rail-bottom"><span>DARKOOB CONTROL</span><span>v1.0</span></div>
+     <div className="ops-rail-bottom"><span>DARKOOB CONTROL · v1.0</span><div className="ref-language dk-rail-language" role="group" aria-label={language==='fa'?'انتخاب زبان':'Language selector'}><button type="button" className={language==='fa'?'selected':''} aria-pressed={language==='fa'} onClick={()=>setLanguage('fa')}>فارسی</button><button type="button" className={language==='en'?'selected':''} aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button></div></div>
     </aside>
     {mobileNavOpen&&<button className="ops-scrim" type="button" aria-label="بستن منو" onClick={()=>setMobileNavOpen(false)}/>}
    </div>
