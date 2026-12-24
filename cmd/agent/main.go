@@ -83,6 +83,10 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   if err:=verifyGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="peer_reachable"}
  case "gre_rollback":
   if err:=rollbackGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_interface_removed"}
+ case "gre_route_apply":
+  if err:=applyGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_installed"}
+ case "gre_route_remove":
+  if err:=removeGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_removed"}
  default:
   status="failed";result["error"]="unsupported command type"
  }
@@ -163,4 +167,55 @@ func rollbackGRE(p map[string]any)error{
   return fmt.Errorf("could not inspect GRE interface: %s",strings.TrimSpace(string(out)))
  }
  return runIP("link","delete",iface)
+}
+
+const greRouteTable = "42000"
+const greRoutePriority = "42000"
+
+func validateGRERoute(p map[string]any)(iface,cidr,peer string,err error){
+ iface=stringField(p,"interface");cidr=stringField(p,"destination_cidr");peer=stringField(p,"peer_ip")
+ if !greIfName.MatchString(iface){err=fmt.Errorf("invalid GRE interface name");return}
+ ip,network,e:=net.ParseCIDR(cidr);if e!=nil||ip.To4()==nil||network==nil{err=fmt.Errorf("destination must be a valid IPv4 CIDR");return}
+ ones,_:=network.Mask.Size();if ones==0{err=fmt.Errorf("default route is deliberately blocked; add a specific destination network");return}
+ cidr=network.String()
+ gateway:=net.ParseIP(peer);if gateway==nil||gateway.To4()==nil{err=fmt.Errorf("GRE peer gateway must be an IPv4 address");return}
+ return
+}
+func applyGRERoute(p map[string]any)error{
+ iface,cidr,peer,err:=validateGRERoute(p);if err!=nil{return err}
+ if err=runIP("link","show","dev",iface);err!=nil{return fmt.Errorf("GRE interface is not available: %w",err)}
+ // Refuse to take over a rule priority already used by another service.
+ out,err:=exec.Command("ip","-4","rule","show").CombinedOutput();if err!=nil{return fmt.Errorf("could not inspect policy rules: %s",strings.TrimSpace(string(out)))}
+ exact:=false
+ for _,line:=range strings.Split(string(out),"\n"){
+  line=strings.TrimSpace(line);if !strings.HasPrefix(line,greRoutePriority+":"){continue}
+  normalized:=strings.Join(strings.Fields(line)," ")
+  if strings.Contains(normalized,"to "+cidr)&&strings.Contains(normalized,"lookup "+greRouteTable){exact=true;continue}
+  return fmt.Errorf("policy rule priority %s is already occupied; refusing to overwrite it",greRoutePriority)
+ }
+ if !exact{
+  if err=runIP("-4","rule","add","priority",greRoutePriority,"to",cidr,"lookup",greRouteTable);err!=nil{return err}
+ }
+ if err=runIP("-4","route","replace",cidr,"via",peer,"dev",iface,"table",greRouteTable,"proto","186");err!=nil{
+  if !exact{_=runIP("-4","rule","del","priority",greRoutePriority,"to",cidr,"lookup",greRouteTable)}
+  return err
+ }
+ return nil
+}
+func removeGRERoute(p map[string]any)error{
+ _,cidr,_,err:=validateGRERoute(p);if err!=nil{return err}
+ // A missing rule or route is already in the desired removed state.
+ ruleErr:=runIP("-4","rule","del","priority",greRoutePriority,"to",cidr,"lookup",greRouteTable)
+ if ruleErr!=nil{
+  out,e:=exec.Command("ip","-4","rule","show").CombinedOutput()
+  if e!=nil{return fmt.Errorf("could not inspect policy rules during removal: %s",strings.TrimSpace(string(out)))}
+  if strings.Contains(string(out),greRoutePriority+":")&&strings.Contains(string(out),"to "+cidr){return ruleErr}
+ }
+ routeErr:=runIP("-4","route","del",cidr,"table",greRouteTable)
+ if routeErr!=nil{
+  out,e:=exec.Command("ip","-4","route","show","table",greRouteTable).CombinedOutput()
+  if e!=nil{return fmt.Errorf("could not inspect route table during removal: %s",strings.TrimSpace(string(out)))}
+  if strings.Contains(string(out),cidr){return routeErr}
+ }
+ return nil
 }
