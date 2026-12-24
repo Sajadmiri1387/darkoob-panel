@@ -194,3 +194,6 @@ CREATE TABLE IF NOT EXISTS partner_resource_access (
 );
 CREATE INDEX IF NOT EXISTS idx_partner_resource_access_lookup ON partner_resource_access(partner_user_id,resource_type);
 ALTER TABLE tunnels ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+
+-- A Saanei panel is assigned to one partner at a time to prevent cross-partner client visibility.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_saanei_panel_exclusive ON partner_resource_access(resource_id) WHERE resource_type='saanei_panel';
