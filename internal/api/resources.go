@@ -77,6 +77,7 @@ func (s *Server) listEvents(w http.ResponseWriter,r *http.Request) {
 
 func (s *Server) listTunnels(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if err:=s.expireTunnelCommands(r.Context());err!=nil{writeJSON(w,500,map[string]string{"error":"could not reconcile expired tunnel commands"});return}
  rows,e:=s.db.QueryContext(r.Context(),`SELECT t.id::text,t.name,t.engine,t.status,t.config,t.created_at,t.updated_at,
  COALESCE((SELECT json_agg(json_build_object('node_id',e.node_id,'node_name',n.name,'side',e.side,'address',host(e.address),'port',e.port) ORDER BY e.side) FROM tunnel_endpoints e JOIN nodes n ON n.id=e.node_id WHERE e.tunnel_id=t.id),'[]'::json)
  FROM tunnels t ORDER BY t.created_at DESC`)
