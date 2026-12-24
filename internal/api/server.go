@@ -46,6 +46,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("PUT /api/v1/partners/{id}/resources",s.setPartnerResources)
  mux.HandleFunc("GET /api/v1/partner/me",s.partnerMe)
  mux.HandleFunc("GET /api/v1/partner/resources",s.partnerResources)
+ mux.HandleFunc("GET /api/v1/partner/clients",s.listPartnerClientAllocations)
  mux.HandleFunc("GET /api/v1/partner/customers",s.listPartnerCustomers)
  mux.HandleFunc("POST /api/v1/partner/customers",s.createPartnerCustomer)
  mux.HandleFunc("PATCH /api/v1/partner/customers/{customerID}",s.updatePartnerCustomer)
