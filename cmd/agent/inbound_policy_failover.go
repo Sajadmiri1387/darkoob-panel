@@ -25,12 +25,33 @@ func inboundPolicyPathReachable(path inboundPolicyPath) bool {
  return probeGREPeer(path.Interface,path.PeerIP)
 }
 
-func chooseInboundPolicyPath(primary inboundPolicyPath,backups []inboundPolicyPath,probe func(inboundPolicyPath)bool)(inboundPolicyPath,string,bool,bool) {
- if probe(primary) { return primary,"primary",true,false }
- for _,backup:=range backups {
-  if probe(backup) { return backup,"backup",false,true }
+const inboundPolicyPrimaryRecoveryChecks = 3
+
+func chooseInboundPolicyPathWithHysteresis(primary inboundPolicyPath,backups []inboundPolicyPath,activeID string,recoveryCount int,probe func(inboundPolicyPath)bool)(inboundPolicyPath,string,bool,bool,int) {
+ primaryOK:=probe(primary)
+ backupOK:=false
+ findBackup:=func(id string)(inboundPolicyPath,bool) {
+  for _,path:=range backups { if path.TunnelID==id { return path,true } }
+  return inboundPolicyPath{},false
  }
- return inboundPolicyPath{},"all_down",false,false
+ if activeID!=""&&activeID!=primary.TunnelID {
+  if current,exists:=findBackup(activeID);exists {
+   currentOK:=probe(current)
+   if currentOK {
+    backupOK=true
+    if !primaryOK { return current,"backup",false,true,0 }
+    recoveryCount++
+    if recoveryCount<inboundPolicyPrimaryRecoveryChecks { return current,"backup",true,true,recoveryCount }
+    return primary,"primary",true,false,0
+   }
+  }
+ }
+ if primaryOK { return primary,"primary",true,false,0 }
+ for _,backup:=range backups {
+  if backup.TunnelID==activeID { continue }
+  if probe(backup) { return backup,"backup",false,true,0 }
+ }
+ return inboundPolicyPath{},"all_down",false,false,0
 }
 
 func checkInboundPolicyRouteFailover(payload map[string]any)(map[string]any,error) {
@@ -61,15 +82,15 @@ func checkInboundPolicyRouteFailover(payload map[string]any)(map[string]any,erro
   if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return nil,fmt.Errorf("could not restore fail-closed route guard: %w",err)}
   hasDefault=true
  }
- selected,state,primaryOK,backupOK:=chooseInboundPolicyPath(primary,backups,inboundPolicyPathReachable)
- activeID:=stringField(payload,"last_active_tunnel_id")
+ selected,state,primaryOK,backupOK,nextRecoveryCount:=chooseInboundPolicyPathWithHysteresis(primary,backups,activeID,recoveryCount,inboundPolicyPathReachable)
+ activeID:=stringField(payload,"last_active_tunnel_id")\n recoveryCount:=0\n switch v:=payload["primary_recovery_count"].(type){case float64: recoveryCount=int(v);case int: recoveryCount=v}\n if recoveryCount<0||recoveryCount>=inboundPolicyPrimaryRecoveryChecks { recoveryCount=0 }
  if state=="all_down" {
   if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return nil,fmt.Errorf("all GRE paths are unreachable and fail-closed route could not be installed: %w",err)}
   if !ruleExists { if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err} }
-  return map[string]any{"health_state":"all_down","active_tunnel_id":activeID,"primary_reachable":false,"backup_reachable":false,"route_action":"fail_closed"},nil
+  return map[string]any{"health_state":"all_down","active_tunnel_id":activeID,"primary_reachable":false,"backup_reachable":false,"route_action":"fail_closed","primary_recovery_count":0},nil
  }
  if err=runIP("-4","route","replace","default","via",selected.PeerIP,"dev",selected.Interface,"table",table,"proto","186");err!=nil{return nil,err}
  if !ruleExists { if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err} }
  state="primary";if selected.TunnelID!=primary.TunnelID{state="backup"}
- return map[string]any{"health_state":state,"active_tunnel_id":selected.TunnelID,"primary_reachable":primaryOK,"backup_reachable":backupOK,"route_action":"switched"},nil
+ return map[string]any{"health_state":state,"active_tunnel_id":selected.TunnelID,"primary_reachable":primaryOK,"backup_reachable":backupOK,"route_action":"switched","primary_recovery_count":nextRecoveryCount},nil
 }
