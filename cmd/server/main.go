@@ -284,6 +284,19 @@ ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS quota_gb NUMERIC(18,3) NOT
 ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS used_gb NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK(used_gb>=0);
 ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS user_quota INTEGER NOT NULL DEFAULT 0 CHECK(user_quota>=0);
 ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS used_users INTEGER NOT NULL DEFAULT 0 CHECK(used_users>=0);
+CREATE TABLE IF NOT EXISTS partner_client_allocations (
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ panel_id UUID NOT NULL REFERENCES saanei_panels(id) ON DELETE CASCADE,
+ client_email TEXT NOT NULL,
+ inbound_id BIGINT NOT NULL,
+ allocated_gb NUMERIC(18,3) NOT NULL CHECK(allocated_gb>0),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(panel_id,client_email),
+ UNIQUE(partner_user_id,panel_id,client_email)
+);
+CREATE INDEX IF NOT EXISTS idx_partner_client_allocations_owner ON partner_client_allocations(partner_user_id,created_at DESC);
+
 CREATE TABLE IF NOT EXISTS tunnel_sale_codes (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
  code_hash TEXT NOT NULL UNIQUE,
