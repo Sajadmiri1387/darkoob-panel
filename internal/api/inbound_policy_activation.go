@@ -56,7 +56,7 @@ func (s *Server) processInboundPolicyCommandAck(ctx context.Context,tx *sql.Tx,n
   _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state='failed',agent_status='failed',xray_status='not_applied',last_error=$3,updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='applying'`,meta.PolicyID,nodeID,inboundPolicyError(result))
   return err
  case "inbound_policy_route_failover_check":
-  if status!="succeeded" { _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='check_failed',last_error=$3,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='active'`,meta.PolicyID,nodeID,inboundPolicyError(result));return err }
+  if status!="succeeded" { _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='check_failed',primary_recovery_count=0,last_error=$3,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='active'`,meta.PolicyID,nodeID,inboundPolicyError(result));return err }
   var report struct{HealthState string `json:"health_state"`;ActiveTunnelID string `json:"active_tunnel_id"`;PrimaryRecoveryCount int `json:"primary_recovery_count"`}
   if json.Unmarshal(result,&report)!=nil||report.HealthState=="" { report.HealthState="check_failed" }
   activeID:=report.ActiveTunnelID;if activeID==""{activeID=meta.LastActiveTunnelID}
