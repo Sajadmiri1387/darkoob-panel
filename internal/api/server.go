@@ -46,6 +46,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("POST /api/v1/nodes",s.createNode)
  mux.HandleFunc("PATCH /api/v1/nodes/{id}",s.updateNode)
  mux.HandleFunc("DELETE /api/v1/nodes/{id}",s.deleteNode)
+ mux.HandleFunc("POST /api/v1/nodes/{id}/commands",s.createNodeCommand)
  mux.HandleFunc("GET /api/v1/summary",s.summary)
  mux.HandleFunc("GET /api/v1/metrics",s.latestMetrics)
  mux.HandleFunc("GET /api/v1/metrics/history",s.metricsHistory)
@@ -59,12 +60,14 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("POST /api/v1/enrollment-tokens",s.createEnrollmentToken)
  mux.HandleFunc("POST /api/v1/agent/enroll",s.enrollAgent)
  mux.HandleFunc("POST /api/v1/agent/heartbeat",s.heartbeat)
+ mux.HandleFunc("GET /api/v1/agent/commands",s.pollAgentCommands)
+ mux.HandleFunc("POST /api/v1/agent/commands/{id}/ack",s.ackAgentCommand)
  return s.cors(mux)
 }
 func (s *Server) health(w http.ResponseWriter,r *http.Request) {
  ctx,cancel:=context.WithTimeout(r.Context(),2*time.Second); defer cancel()
  if err:=s.db.PingContext(ctx); err!=nil {writeJSON(w,http.StatusServiceUnavailable,map[string]any{"ok":false,"database":"unavailable"});return}
- writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"darkoob-panel-api","database":"connected","version":"0.5.0"})
+ writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"darkoob-panel-api","database":"connected","version":"0.6.0"})
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
