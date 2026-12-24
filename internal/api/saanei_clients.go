@@ -98,7 +98,7 @@ func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
   reserved=true
  }
  releaseAllowance:=func(){if reserved{if partnerID!=""{_,_=s.db.ExecContext(r.Context(),`DELETE FROM partner_client_allocations WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3`,partnerID,id,q.Email)};_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric),used_users=GREATEST(0,used_users-1),updated_at=now() WHERE user_id=$1`,partnerID,q.TotalGB);reserved=false}}
- if partnerID!=""{if _,err=s.db.ExecContext(r.Context(),`INSERT INTO partner_client_allocations(partner_user_id,panel_id,client_email,inbound_id,allocated_gb) VALUES($1,$2,$3,$4,$5)`,partnerID,id,q.Email,q.InboundID,q.TotalGB);err!=nil{releaseAllowance();writeJSON(w,500,map[string]string{"error":"could not register partner client allocation"});return}}
+ if partnerID!=""{if _,err=s.db.ExecContext(r.Context(),`INSERT INTO partner_client_allocations(partner_user_id,panel_id,client_email,customer_name,inbound_id,allocated_gb) VALUES($1,$2,$3,$4,$5,$6)`,partnerID,id,q.Email,q.Comment,q.InboundID,q.TotalGB);err!=nil{releaseAllowance();writeJSON(w,500,map[string]string{"error":"could not register partner client allocation"});return}}
  totalBytes:=int64(q.TotalGB*1024*1024*1024)
  payload:=map[string]any{"client":map[string]any{"email":q.Email,"comment":q.Comment,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0,"flow":q.Flow},"inboundIds":[]int64{q.InboundID}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
