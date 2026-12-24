@@ -244,6 +244,7 @@ func (s *Server) listSaaneiInbounds(w http.ResponseWriter, r *http.Request) {
 	if err!=nil { _,_=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET last_status='offline',last_checked_at=now() WHERE id=$1`,id); writeJSON(w,502,map[string]string{"error":"could not load inbounds from panel"}); return }
 	_,_=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET last_status='online',last_checked_at=now() WHERE id=$1`,id)
 	safeItems,sanitizeErr:=sanitizeSaaneiInbounds(obj); if sanitizeErr!=nil { writeJSON(w,502,map[string]string{"error":"panel returned an invalid inbound list"}); return }
+	w.Header().Set("Cache-Control","no-store")
 	w.Header().Set("Content-Type","application/json")
 	w.WriteHeader(200)
 	_,_=w.Write([]byte(`{"items":`)); _,_=w.Write(safeItems); _,_=w.Write([]byte("}"))
