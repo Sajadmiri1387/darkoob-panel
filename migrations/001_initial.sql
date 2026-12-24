@@ -273,6 +273,8 @@ CREATE TABLE IF NOT EXISTS cloudflare_connections (
  record_type TEXT NOT NULL CHECK(record_type IN ('A','AAAA')),
  proxied BOOLEAN NOT NULL DEFAULT false,
  token_ciphertext BYTEA NOT NULL,
+ node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL,
+ last_ip TEXT NOT NULL DEFAULT '',
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  UNIQUE(zone_id,domain,record_type)
@@ -302,3 +304,6 @@ CREATE TABLE IF NOT EXISTS tunnel_sale_codes (
  redeemed_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_tunnel_sale_codes_status ON tunnel_sale_codes(status,expires_at,created_at DESC);
+
+ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL;
+ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS last_ip TEXT NOT NULL DEFAULT '';
