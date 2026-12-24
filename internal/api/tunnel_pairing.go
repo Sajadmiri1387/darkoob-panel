@@ -71,7 +71,7 @@ func (s *Server) pairTunnel(w http.ResponseWriter,r *http.Request) {
  if err==nil && engine=="gre" {
   if !iranOnline||!outsideOnline {writeJSON(w,409,map[string]string{"error":"برای اجرای GRE هر دو Agent باید آنلاین باشند."});return}
   var cfg struct{Local string `json:"local_tunnel_ip"`;Remote string `json:"remote_tunnel_ip"`}
-  if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.Local)==nil||net.ParseIP(cfg.Local).To4()==nil||net.ParseIP(cfg.Remote)==nil||net.ParseIP(cfg.Remote).To4()==nil||cfg.Local==cfg.Remote {writeJSON(w,400,map[string]string{"error":"GRE tunnel IP configuration is invalid"});return}
+  if json.Unmarshal(cfgRaw,&cfg)!=nil||!validGREPointToPointPair(cfg.Local,cfg.Remote) {writeJSON(w,400,map[string]string{"error":"GRE tunnel IPs must be the two distinct addresses of the same IPv4 /31 point-to-point subnet"});return}
   if net.ParseIP(iranPublic.String)==nil||net.ParseIP(iranPublic.String).To4()==nil||net.ParseIP(outsideAddress.String)==nil||net.ParseIP(outsideAddress.String).To4()==nil {writeJSON(w,400,map[string]string{"error":"GRE currently requires valid public IPv4 addresses on both nodes"});return}
   iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")[:8]
   iranPayload,_:=json.Marshal(map[string]string{"tunnel_id":tunnelID,"interface":iface,"local_public_ip":iranPublic.String,"remote_public_ip":outsideAddress.String,"local_tunnel_ip":cfg.Local,"remote_tunnel_ip":cfg.Remote})
@@ -86,6 +86,16 @@ func (s *Server) pairTunnel(w http.ResponseWriter,r *http.Request) {
  message:="Servers paired. Engine deployment is not yet enabled for this tunnel."
  if nextStatus=="applying"{message="GRE apply commands queued on both nodes. The tunnel becomes active only after both Agents confirm success."}
  writeJSON(w,200,map[string]any{"id":tunnelID,"status":nextStatus,"iran_node_id":iranNodeID,"outside_node_id":q.OutsideNodeID,"engine":engine,"message":message})
+}
+
+
+// validGREPointToPointPair ensures the configured endpoint addresses form
+// the two usable addresses of one RFC 3021 IPv4 /31 point-to-point link.
+func validGREPointToPointPair(local, remote string) bool {
+ localIP, remoteIP := net.ParseIP(strings.TrimSpace(local)).To4(), net.ParseIP(strings.TrimSpace(remote)).To4()
+ if localIP == nil || remoteIP == nil { return false }
+ for i := 0; i < 3; i++ { if localIP[i] != remoteIP[i] { return false } }
+ return localIP[3]^remoteIP[3] == 1
 }
 
 func encodePairCode(raw []byte)string {
