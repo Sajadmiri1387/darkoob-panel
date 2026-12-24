@@ -22,6 +22,7 @@ type partnerProfile struct {
 }
 
 func (s *Server) listPartners(w http.ResponseWriter,r *http.Request) {
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
  rows,err:=s.db.QueryContext(r.Context(),`SELECT u.id::text,u.email,p.display_name,p.enabled,p.max_nodes,p.max_tunnels,p.credit_balance::text,p.commission_balance::text,p.created_at FROM partner_profiles p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC`)
  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not load partner accounts"}); return }; defer rows.Close()
@@ -91,6 +92,7 @@ func (s *Server) deletePartner(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) partnerMe(w http.ResponseWriter,r *http.Request) {
+ w.Header().Set("Cache-Control","no-store")
  user,ok:=s.sessionUser(r);if !ok||user.Role!="partner"{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  var p partnerProfile
  err:=s.db.QueryRowContext(r.Context(),`SELECT u.id::text,u.email,p.display_name,p.enabled,p.max_nodes,p.max_tunnels,p.credit_balance::text,p.commission_balance::text,p.created_at FROM partner_profiles p JOIN users u ON u.id=p.user_id WHERE u.id=$1`,user.ID).Scan(&p.UserID,&p.Email,&p.DisplayName,&p.Enabled,&p.MaxNodes,&p.MaxTunnels,&p.CreditBalance,&p.CommissionBalance,&p.CreatedAt)
