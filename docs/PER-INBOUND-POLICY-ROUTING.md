@@ -1,0 +1,85 @@
+# Per-inbound policy routing — implementation contract
+
+## Status
+
+Design contract only. This document does **not** claim that per-inbound routing is implemented. The current GRE route manager is destination-CIDR/host-level routing and remains unchanged.
+
+## Required operator experience
+
+For each Saanei inbound, an administrator must be able to select one egress policy:
+
+- Direct (use the node's normal routing)
+- A selected active GRE tunnel
+- A selected active backup/failover group
+
+The selection belongs to the inbound, not to a destination CIDR shared by every service on the host. Different inbounds on the same Saanei node must be able to use different egress paths concurrently.
+
+## Required packet path
+
+1. Saanei/Xray must classify traffic by the inbound tag (or another stable, panel-supported inbound identity).
+2. The matching Xray routing rule must send that traffic to a dedicated outbound tag.
+3. That outbound must set a dedicated Linux socket mark (fwmark).
+4. The Iran-side Agent must install an `ip rule fwmark` rule and a dedicated routing table for that mark, with the selected GRE peer/interface as next hop.
+5. The Agent must persist only non-secret desired state and restore it safely after restart.
+6. Failover must switch only the route table associated with that inbound's mark. It must not rewrite the main table or other inbound policies.
+
+## Isolation and ownership rules
+
+- Every managed inbound policy receives a stable, Darkoob-owned mark and routing-table identifier from a reserved, documented range.
+- A mark/table cannot be reused while an active, applying, removing, or degraded policy references it.
+- The Agent must inspect existing rules/routes before every mutation and refuse to take over resources it cannot prove are Darkoob-owned.
+- Rule priorities and route protocol markers must be namespaced separately from the existing destination-CIDR route manager.
+- No `0.0.0.0/0` route may be installed in the main table. A default route inside a dedicated fwmark table is allowed only after the matching mark rule and egress interface are verified and rollback is available.
+- Management traffic, Agent heartbeats, panel API traffic, SSH, and unrelated host processes must remain on the normal main-table path.
+- Removal is two-phase: disable/remove the Xray routing binding first, then remove the Agent fwmark rule and table after acknowledgement. If either side fails, retain a visible degraded record and do not silently free the mark.
+
+## Saanei/Xray compatibility gate
+
+Before enabling this feature for a panel, the integration must prove that the installed Saanei/3X-UI version supports all required operations:
+
+- Read the current Xray routing configuration and outbound list.
+- Add/update/remove a dedicated outbound with a controlled `sockopt.mark`.
+- Add/update/remove an inbound-tag routing rule without deleting or reordering unrelated user rules.
+- Apply/reload Xray configuration and verify the resulting runtime state.
+
+If the panel API cannot safely perform these operations, the UI must show the feature as unsupported for that panel. It must not fall back to host-level destination routing while presenting it as per-inbound routing.
+
+## API and data model acceptance criteria
+
+A policy record must include at least:
+
+- panel ID, inbound ID and stable inbound tag
+- selected tunnel ID (and ordered backup tunnel IDs)
+- fwmark and dedicated table ID
+- desired state and observed state
+- Xray apply status and Agent apply status
+- last error, last verification time and timestamps
+
+All create/update/delete operations must be idempotent and transactional at the control-plane level. The API must reject duplicate policies for the same panel/inbound pair and reject tunnel endpoints that do not originate from the panel's mapped Iran node.
+
+## Failure and rollback matrix
+
+| Failure | Required behavior |
+| --- | --- |
+| Xray rule/outbound update fails | Do not queue Agent route; preserve previous working policy |
+| Agent rejects mark/table ownership | Roll back only the new Xray objects; preserve unrelated rules |
+| Agent command expires | Mark policy degraded; retry or offer explicit rollback |
+| GRE primary fails | Switch only this mark's table to first healthy configured backup |
+| All GRE paths fail | Keep last known route, report unavailable; never silently send marked traffic through main |
+| Agent restarts | Restore owned fwmark rules/tables from validated local state |
+| Saanei panel restarts | Reconcile desired Xray objects and verify they still exist |
+| Policy deletion partially fails | Keep allocation reserved until both Xray and Agent cleanup are confirmed |
+
+## Required automated tests
+
+- Validation and allocation tests for mark/table ranges and collisions.
+- Agent tests for apply/remove idempotency, ownership checks, malformed payloads, and restart recovery.
+- Tests proving two marks can route through two different GRE interfaces without changing the main table.
+- Tests proving a failed primary selects only the configured backup for that mark.
+- Saanei adapter tests with fixtures for every supported API version; unknown response formats must fail closed.
+- API tests for duplicate inbound policies, cross-node tunnel rejection, partner authorization, and partial rollback.
+- Integration test with a disposable Linux network namespace and mocked Saanei API before enabling production UI.
+
+## Current implementation boundary
+
+The existing `gre_route_apply` / `gre_route_remove` commands match destination CIDRs using one shared table and priority. They are useful for explicit host-level network routes, but they are not an implementation of this contract. The existing builder must continue to label them as host-level until this entire acceptance contract passes.
