@@ -49,6 +49,7 @@ NODE_ID=$NODE_ID
 NODE_NAME=$NODE_NAME
 ENROLLMENT_TOKEN=$ENROLLMENT_TOKEN
 DARKOOB_TOKEN_FILE=/var/lib/darkoob-agent/node-token
+DARKOOB_AGENT_STATE_DIR=/var/lib/darkoob-agent
 EOF
 chown root:darkoob-agent /etc/darkoob-agent/agent.env
 chmod 0640 /etc/darkoob-agent/agent.env
@@ -81,7 +82,38 @@ MemoryDenyWriteExecute=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+
+cat > /etc/systemd/system/darkoob-policy-guard.service <<'UNIT'
+[Unit]
+Description=Darkoob inbound policy fail-closed boot guard
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/darkoob-agent/agent.env
+ExecStart=/usr/local/bin/darkoob-agent --restore-inbound-policy-guards
+RemainAfterExit=yes
+
+[Install]
+WantedBy=network-pre.target
+UNIT
+
+for unit in x-ui.service 3x-ui.service xray.service; do
+  if systemctl cat "$unit" >/dev/null 2>&1; then
+    install -d -o root -g root -m 0755 "/etc/systemd/system/$unit.d"
+    cat > "/etc/systemd/system/$unit.d/20-darkoob-policy-guard.conf" <<'UNIT'
+[Unit]
+Requires=darkoob-policy-guard.service
+After=darkoob-policy-guard.service
+UNIT
+  fi
+done
+
 systemctl daemon-reload
+systemctl enable darkoob-policy-guard.service
+systemctl start darkoob-policy-guard.service
 systemctl enable --now darkoob-agent
 # The Agent exchanges the one-time enrollment token for a persistent node credential.
 # Remove the bootstrap secret from the root-owned EnvironmentFile once enrollment succeeds.
