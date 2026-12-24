@@ -98,7 +98,9 @@ func (s *Server) listInboundPolicies(w http.ResponseWriter,r *http.Request) {
   _=json.Unmarshal(backups,&backupIDs)
   var markValue any
   if mark.Valid { markValue=mark.Int64 }
-  items=append(items,map[string]any{"id":id,"panel_id":pid,"inbound_id":inboundID,"inbound_tag":tag,"node_id":node,"mode":mode,"primary_tunnel_id":primary,"backup_tunnel_ids":backupIDs,"fwmark":markValue,"state":state,"xray_status":xrayStatus,"agent_status":agentStatus,"last_error":lastError,"health_state":healthState,"last_active_tunnel_id":lastActiveTunnel,"last_health_check_at":lastHealthCheck.Time,"applied":state=="active","created_at":created,"updated_at":updated})
+  var lastCheck any
+  if lastHealthCheck.Valid { lastCheck=lastHealthCheck.Time }
+  items=append(items,map[string]any{"id":id,"panel_id":pid,"inbound_id":inboundID,"inbound_tag":tag,"node_id":node,"mode":mode,"primary_tunnel_id":primary,"backup_tunnel_ids":backupIDs,"fwmark":markValue,"state":state,"xray_status":xrayStatus,"agent_status":agentStatus,"last_error":lastError,"health_state":healthState,"last_active_tunnel_id":lastActiveTunnel,"last_health_check_at":lastCheck,"applied":state=="active","created_at":created,"updated_at":updated})
  }
  if err=rows.Err();err!=nil { writeJSON(w,500,map[string]string{"error":"could not read inbound policies"}); return }
  writeJSON(w,200,map[string]any{"items":items,"execution_enabled":false,"notice":"Policies are stored as drafts only. Live Xray/Agent apply is disabled until the versioned Saanei adapter and rollback workflow pass acceptance tests."})
