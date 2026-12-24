@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PartnersPanel from './PartnersPanel'
 import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
@@ -328,14 +329,15 @@ export default function App() {
  const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
- const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['saanei','پنل سنایی',PanelsTopLeft],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
- const enLabels=['Dashboard','Users','Saanei panels','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
+ const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['partners','پنل همکاران',UserRound],['saanei','پنل سنایی',PanelsTopLeft],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const enLabels=['Dashboard','Users','Partners','Saanei panels','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
  const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
  function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
  function PageContent(){
   switch(active){
    case 'users':return <><div className="dk-page-title"><div><span>ACCESS CONTROL / ۰۸</span><h2>مدیریت کاربران</h2><p>ایجاد حساب، تخصیص نقش و لغو دسترسی‌ها</p></div></div><UsersPanel/></>
+   case 'partners':return <><div className="dk-page-title"><div><span>PARTNER PORTAL / ۰۹</span><h2>مدیریت همکاران</h2><p>ساخت حساب همکاری، تعیین سهمیه و تخصیص سرور، تانل و پنل سنایی</p></div></div><PartnersPanel/></>
    case 'saanei':return <><div className="dk-page-title"><div><span>VPN CONTROL / ۰۲</span><h2>مدیریت پنل سنایی</h2><p>اتصال و مدیریت متمرکز پنل‌های 3X-UI و Saneei</p></div></div><SaaneiManager/></>
    case 'topology':return <><div className="dk-page-title"><div><span>NETWORK MAP / ۰۱</span><h2>نقشه شبکه</h2><p>نمای مفهومی مسیرهای ورودی و خروجی زیرساخت</p></div><button className="dk-quiet" onClick={()=>go('servers')}>مدیریت گره‌ها <ChevronLeft size={16}/></button></div><NetworkTopology onAdd={()=>go('servers')}/></>
    case 'servers':return <><div className="dk-page-title"><div><span>INFRASTRUCTURE / ۰۲</span><h2>سرورها</h2><p>ثبت گره‌ها، اتصال Agent و مشاهده سلامت منابع</p></div></div><section className="dk-surface"><NodeInventory/></section></>
