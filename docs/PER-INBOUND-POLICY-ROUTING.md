@@ -33,7 +33,7 @@ Policies are saved as drafts first. Live activation is guarded by the server-sid
 ### Boot recovery and local state
 - The Agent persists non-secret policy state atomically at `/var/lib/darkoob-agent/inbound-policy-state.json` with restrictive file permissions.
 - The Agent restores fail-closed guards on normal startup before it begins polling commands.
-- The installer and Agent updater install `darkoob-policy-guard.service`. It restores the unreachable defaults and fwmark rules before `network-pre.target`.
+- The installer and Agent updater require Agent **0.14.0 or newer** and install `darkoob-policy-guard.service`. It restores the unreachable defaults and fwmark rules before `network-pre.target`.
 - The installer also adds `Requires=` and `After=` dependencies to detected `x-ui.service`, `3x-ui.service`, and `xray.service` units so Xray cannot start if the guard fails.
 - Custom Saanei/Xray systemd unit names must be wired to `darkoob-policy-guard.service` with the same dependencies.
 
