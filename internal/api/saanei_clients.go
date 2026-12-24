@@ -7,10 +7,17 @@ import (
  "fmt"
  "io"
  "net/http"
+ "net/mail"
  "net/url"
  "strings"
  "time"
 )
+
+
+func validSaaneiClientEmail(value string)bool{
+ parsed,err:=mail.ParseAddress(value)
+ return err==nil&&parsed.Address==value&&len(value)<=254
+}
 
 func (s *Server) saaneiPanelSession(r *http.Request,id string)(string,*http.Client,string,error){
  user,ok:=s.sessionUser(r)
@@ -49,7 +56,7 @@ func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  var q struct{InboundID int64 `json:"inbound_id"`;Email string `json:"email"`;ExpiryTime int64 `json:"expiry_time"`;TotalGB float64 `json:"total_gb"`;LimitIP int `json:"limit_ip"`}
  if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Email=strings.TrimSpace(q.Email)
- if q.InboundID<=0||q.Email==""||len(q.Email)>254||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0 {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
+ if q.InboundID<=0||!validSaaneiClientEmail(q.Email)||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0 {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
  totalBytes:=int64(q.TotalGB*1024*1024*1024)
  payload:=map[string]any{"client":map[string]any{"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0},"inboundIds":[]int64{q.InboundID}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
@@ -83,6 +90,7 @@ func findSaaneiClient(inbounds json.RawMessage,email string)(int64,map[string]an
 
 func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id");email:=strings.TrimSpace(r.PathValue("email"))
+ if !validSaaneiClientEmail(email){writeJSON(w,400,map[string]string{"error":"valid client email is required"});return}
  base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
  var q struct{Enable *bool `json:"enable"`;ExpiryTime *int64 `json:"expiry_time"`;TotalGB *float64 `json:"total_gb"`;LimitIP *int `json:"limit_ip"`}
  if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -140,6 +148,7 @@ func (s *Server) disableSaaneiClient(w http.ResponseWriter,r *http.Request){s.se
 
 func (s *Server) getSaaneiClientLinks(w http.ResponseWriter,r *http.Request){
  id,email:=r.PathValue("id"),strings.TrimSpace(r.PathValue("email"))
+ if !validSaaneiClientEmail(email){writeJSON(w,400,map[string]string{"error":"valid client email is required"});return}
  base,client,_,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/clients/links/"+url.PathEscape(email),"",nil,"")
