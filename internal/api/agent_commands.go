@@ -48,7 +48,7 @@ func (s *Server) pollAgentCommands(w http.ResponseWriter,r *http.Request) {
   WHERE node_id=$1 AND expires_at>now()
     AND (status='queued' OR (status='leased' AND leased_at<now()-interval '45 seconds'))
   ORDER BY id
-  FOR UPDATE SKIP LOCKED LIMIT 1
+  LIMIT 1 FOR UPDATE SKIP LOCKED
  )
  UPDATE node_commands c
  SET status='leased',leased_at=now(),lease_token_hash=$2
