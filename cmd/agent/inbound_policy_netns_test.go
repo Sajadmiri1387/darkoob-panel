@@ -68,6 +68,10 @@ func TestInboundPolicyNetworkNamespaceHelper(t *testing.T) {
  if err:=applyInboundPolicyRoute(primaryRoute);err!=nil{t.Fatal(err)}
  if err:=applyInboundPolicyRoute(secondRoute);err!=nil{t.Fatal(err)}
  if !probeGREPeer(primary.Interface,primary.PeerIP)||!probeGREPeer(backup.Interface,backup.PeerIP){t.Fatal("both GRE test peers must initially respond")}
+ if err:=restoreInboundPolicyRouteGuards();err!=nil{t.Fatal(err)}
+ guardedPrimary,err:=inspectInboundPolicyTable("43001");if err!=nil{t.Fatal(err)}
+ guardedSecond,err:=inspectInboundPolicyTable("43002");if err!=nil{t.Fatal(err)}
+ if !strings.Contains(guardedPrimary,"unreachable default")||!strings.Contains(guardedSecond,"unreachable default"){t.Fatalf("boot recovery did not fail-close both marks: %q / %q",guardedPrimary,guardedSecond)}
  if err:=runIP("link","set","dev",primary.Interface,"down");err!=nil{t.Fatal(err)}
  payload:=map[string]any{"fwmark":float64(0xD001),"primary_tunnel_id":primary.TunnelID,"primary_interface":primary.Interface,"primary_peer_ip":primary.PeerIP,"backup_paths":[]any{map[string]any{"tunnel_id":backup.TunnelID,"interface":backup.Interface,"peer_ip":backup.PeerIP}},"last_active_tunnel_id":primary.TunnelID}
  report,err:=checkInboundPolicyRouteFailover(payload);if err!=nil{t.Fatal(err)}
@@ -75,7 +79,7 @@ func TestInboundPolicyNetworkNamespaceHelper(t *testing.T) {
  tablePrimary,err:=inspectInboundPolicyTable("43001");if err!=nil{t.Fatal(err)}
  tableSecond,err:=inspectInboundPolicyTable("43002");if err!=nil{t.Fatal(err)}
  if !strings.Contains(tablePrimary,"dev "+backup.Interface){t.Fatalf("first mark did not move to backup: %s",tablePrimary)}
- if !strings.Contains(tableSecond,"dev "+primary.Interface){t.Fatalf("second mark was modified by first mark failover: %s",tableSecond)}
+ if !strings.Contains(tableSecond,"unreachable default"){t.Fatalf("second mark was modified by first mark failover: %s",tableSecond)}
  if err=runIP("link","set","dev",backup.Interface,"down");err!=nil{t.Fatal(err)}
  payload["last_active_tunnel_id"]=backup.TunnelID
  report,err=checkInboundPolicyRouteFailover(payload);if err!=nil{t.Fatal(err)}
