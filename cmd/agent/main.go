@@ -2,6 +2,7 @@ package main
 
 import (
  "bytes"
+ "context"
  "encoding/json"
  "fmt"
  "io"
@@ -87,6 +88,8 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   if err:=applyGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_installed"}
  case "gre_route_remove":
   if err:=removeGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_removed"}
+ case "gre_route_failover_check":
+  failoverResult,err:=checkGRERouteFailover(cmd.Payload);if err!=nil{status="failed";result["error"]=err.Error()}else{for k,v:=range failoverResult{result[k]=v}}
  default:
   status="failed";result["error"]="unsupported command type"
  }
@@ -220,4 +223,28 @@ func removeGRERoute(p map[string]any)error{
  }
  if existing!=""{if err=runIP("-4","route","del",cidr,"table",greRouteTable,"proto","186");err!=nil{return err}}
  return nil
+}
+
+func probeGREPeer(iface,peer string)bool{
+ if !greIfName.MatchString(iface)||net.ParseIP(peer)==nil||net.ParseIP(peer).To4()==nil{return false}
+ ping,err:=exec.LookPath("ping");if err!=nil{return false}
+ ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second);defer cancel()
+ out,err:=exec.CommandContext(ctx,ping,"-4","-c","2","-W","1","-I",iface,peer).CombinedOutput()
+ return err==nil&&len(out)>0
+}
+func checkGRERouteFailover(p map[string]any)(map[string]any,error){
+ iface,cidr,peer,err:=validateGRERoute(p);if err!=nil{return nil,err}
+ backupIface:=stringField(p,"backup_interface");backupPeer:=stringField(p,"backup_peer_ip")
+ backupTunnel:=stringField(p,"backup_tunnel_id");primaryTunnel:=stringField(p,"tunnel_id");activeTunnel:=stringField(p,"active_tunnel_id")
+ if !greIfName.MatchString(backupIface)||net.ParseIP(backupPeer)==nil||net.ParseIP(backupPeer).To4()==nil||backupTunnel==""||primaryTunnel==""{return nil,fmt.Errorf("backup GRE path is incomplete")}
+ primaryOK:=probeGREPeer(iface,peer);backupOK:=probeGREPeer(backupIface,backupPeer)
+ targetTunnel:=activeTunnel;targetIface:=iface;targetPeer:=peer;state:="primary"
+ if primaryOK{targetTunnel=primaryTunnel
+ }else if backupOK{targetTunnel=backupTunnel;targetIface=backupIface;targetPeer=backupPeer;state="backup"
+ }else{state="both_down"}
+ if state!="both_down"&&targetTunnel!=activeTunnel{
+  if err=runIP("-4","route","replace",cidr,"via",targetPeer,"dev",targetIface,"table",greRouteTable,"proto","186");err!=nil{return nil,fmt.Errorf("could not switch GRE route to %s path: %w",state,err)}
+ }
+ if state=="both_down"&&activeTunnel==backupTunnel{state="both_down"}
+ return map[string]any{"active_tunnel_id":targetTunnel,"failover_state":state,"primary_reachable":primaryOK,"backup_reachable":backupOK},nil
 }
