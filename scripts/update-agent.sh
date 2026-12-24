@@ -63,7 +63,38 @@ cat > /etc/systemd/system/darkoob-agent.service.d/10-network-capabilities.conf <
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 UNIT
+if ! grep -q '^DARKOOB_AGENT_STATE_DIR=' /etc/darkoob-agent/agent.env; then
+  echo 'DARKOOB_AGENT_STATE_DIR=/var/lib/darkoob-agent' >> /etc/darkoob-agent/agent.env
+fi
+cat > /etc/systemd/system/darkoob-policy-guard.service <<'UNIT'
+[Unit]
+Description=Darkoob inbound policy fail-closed boot guard
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/darkoob-agent/agent.env
+ExecStart=/usr/local/bin/darkoob-agent --restore-inbound-policy-guards
+RemainAfterExit=yes
+
+[Install]
+WantedBy=network-pre.target
+UNIT
+for unit in x-ui.service 3x-ui.service xray.service; do
+  if systemctl cat "$unit" >/dev/null 2>&1; then
+    install -d -o root -g root -m 0755 "/etc/systemd/system/$unit.d"
+    cat > "/etc/systemd/system/$unit.d/20-darkoob-policy-guard.conf" <<'UNIT'
+[Unit]
+Requires=darkoob-policy-guard.service
+After=darkoob-policy-guard.service
+UNIT
+  fi
+done
 systemctl daemon-reload
+systemctl enable darkoob-policy-guard.service
+systemctl start darkoob-policy-guard.service
 systemctl restart "$SERVICE"
 healthy=0
 for _ in $(seq 1 15); do
