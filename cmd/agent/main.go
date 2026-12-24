@@ -19,7 +19,7 @@ import (
  "time"
 )
 
-const agentVersion = "0.9.0"
+const agentVersion = "0.10.0"
 
 type nodeInfo struct { ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`; CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`; NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"` }
 type enrollRequest struct { Token string `json:"token"`; ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"` }
@@ -36,6 +36,7 @@ func main() {
  client:=&http.Client{Timeout:10*time.Second}
  info:=nodeInfo{ID:id,Name:name,OS:runtime.GOOS,Arch:runtime.GOARCH,AgentVersion:agentVersion}
  if err:=restoreWireGuardState();err!=nil{log.Printf("WireGuard startup recovery warning: %v",err)}
+ if err:=restoreTCPForwardState();err!=nil{log.Printf("TCP forward startup recovery warning: %v",err)}
  if token=="" {
   if enrollment=="" {log.Fatal("set NODE_TOKEN or a one-time ENROLLMENT_TOKEN")}
   issued,err:=enroll(client,apiURL,enrollment,info);if err!=nil{log.Fatalf("enrollment failed: %v",err)}
@@ -99,6 +100,10 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   if err:=verifyWireGuard(cmd.Payload);err!=nil{status="failed";result["error"]=err.Error()}else{result["health"]="wireguard_peer_handshake_verified"}
  case "wireguard_rollback":
   if err:=rollbackWireGuard(cmd.Payload);err!=nil{status="failed";result["error"]=err.Error()}else{result["health"]="wireguard_interface_and_key_removed"}
+ case "tcp_forward_apply":
+  if err:=applyTCPForward(cmd.Payload);err!=nil{status="failed";result["error"]=err.Error()}else{result["health"]="tcp_forward_listener_active"}
+ case "tcp_forward_rollback":
+  if err:=rollbackTCPForward(cmd.Payload);err!=nil{status="failed";result["error"]=err.Error()}else{result["health"]="tcp_forward_listener_removed"}
  default:
   status="failed";result["error"]="unsupported command type"
  }
