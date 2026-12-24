@@ -73,6 +73,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbound-policies",s.listInboundPolicies)
  mux.HandleFunc("PUT /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy",s.upsertInboundPolicy)
  mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy",s.deleteInboundPolicy)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy/apply",s.applyInboundPolicy)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds",s.addSaaneiInbound)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/reality",s.createSaaneiRealityInbound)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/reality/scan",s.scanSaaneiRealityTargets)
@@ -123,6 +124,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("POST /api/v1/agent/heartbeat",s.heartbeat)
  mux.HandleFunc("GET /api/v1/agent/commands",s.pollAgentCommands)
  mux.HandleFunc("POST /api/v1/agent/commands/{id}/ack",s.ackAgentCommand)
+ go s.runInboundPolicyWorker()
  return s.cors(mux)
 }
 func (s *Server) health(w http.ResponseWriter,r *http.Request) {
