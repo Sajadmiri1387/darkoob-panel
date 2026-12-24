@@ -4,6 +4,7 @@ import (
  "context"
  "encoding/json"
  "net/http"
+ "strconv"
  "strings"
  "time"
 )
@@ -11,7 +12,7 @@ import (
 func (s *Server) setSaaneiInboundEnabled(w http.ResponseWriter,r *http.Request,enabled bool){
  if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"operator role required"});return}
  panelID,inboundID:=r.PathValue("id"),strings.TrimSpace(r.PathValue("inboundID"))
- if inboundID==""{writeJSON(w,400,map[string]string{"error":"inbound id is required"});return}
+ if _,parseErr:=strconv.ParseInt(inboundID,10,64);parseErr!=nil{writeJSON(w,400,map[string]string{"error":"inbound id must be numeric"});return}
  base,client,csrf,err:=s.saaneiPanelSession(r,panelID);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiJSONRequest(ctx,client,base,"/panel/api/inbounds/setEnable/"+inboundID,http.MethodPost,csrf,map[string]bool{"enable":enabled})
