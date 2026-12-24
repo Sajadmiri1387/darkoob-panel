@@ -93,6 +93,9 @@ func (s *Server) setPartnerResources(w http.ResponseWriter,r *http.Request) {
  var q struct { Nodes []string `json:"nodes"`; Tunnels []string `json:"tunnels"`; SaaneiPanels []string `json:"saanei_panels"` }
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,64*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  if len(q.Nodes)+len(q.Tunnels)+len(q.SaaneiPanels)>500{writeJSON(w,400,map[string]string{"error":"too many assigned resources"});return}
+ var maxNodes,maxTunnels int
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT max_nodes,max_tunnels FROM partner_profiles WHERE user_id=$1`,id).Scan(&maxNodes,&maxTunnels);err!=nil{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
+ if maxNodes>0&&len(q.Nodes)>maxNodes||maxTunnels>0&&len(q.Tunnels)>maxTunnels{writeJSON(w,400,map[string]string{"error":"resource assignments exceed this partner's quota"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  if _,err=tx.ExecContext(r.Context(),`DELETE FROM partner_resource_access WHERE partner_user_id=$1`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not clear old assignments"});return}
  add:=func(kind string,items []string,query string) error {
