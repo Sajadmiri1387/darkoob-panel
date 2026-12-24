@@ -29,7 +29,6 @@ const inboundPolicyPrimaryRecoveryChecks = 3
 
 func chooseInboundPolicyPathWithHysteresis(primary inboundPolicyPath,backups []inboundPolicyPath,activeID string,recoveryCount int,probe func(inboundPolicyPath)bool)(inboundPolicyPath,string,bool,bool,int) {
  primaryOK:=probe(primary)
- backupOK:=false
  findBackup:=func(id string)(inboundPolicyPath,bool) {
   for _,path:=range backups { if path.TunnelID==id { return path,true } }
   return inboundPolicyPath{},false
@@ -38,7 +37,6 @@ func chooseInboundPolicyPathWithHysteresis(primary inboundPolicyPath,backups []i
   if current,exists:=findBackup(activeID);exists {
    currentOK:=probe(current)
    if currentOK {
-    backupOK=true
     if !primaryOK { return current,"backup",false,true,0 }
     recoveryCount++
     if recoveryCount<inboundPolicyPrimaryRecoveryChecks { return current,"backup",true,true,recoveryCount }
