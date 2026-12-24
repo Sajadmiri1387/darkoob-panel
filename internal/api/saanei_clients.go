@@ -208,9 +208,11 @@ func (s *Server) deleteSaaneiClient(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) renewSaaneiClient(w http.ResponseWriter,r *http.Request){
- var q struct{ExpiryTime int64 `json:"expiry_time"`;TotalGB *float64 `json:"total_gb"`}
+ var q struct{ExpiryTime int64 `json:"expiry_time"`;Days int `json:"days"`;TotalGB *float64 `json:"total_gb"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
- if q.ExpiryTime<0||q.TotalGB!=nil&&(*q.TotalGB<0||*q.TotalGB>100000){writeJSON(w,400,map[string]string{"error":"invalid renewal values"});return}
+ if q.ExpiryTime<0||q.Days<0||q.Days>3650||q.TotalGB!=nil&&(*q.TotalGB<0||*q.TotalGB>100000){writeJSON(w,400,map[string]string{"error":"invalid renewal values"});return}
+ if q.Days>0{base,client,_,err:=s.saaneiPanelSession(r,r.PathValue("id"));if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return};ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel();resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"");if err!=nil{writeJSON(w,502,map[string]string{"error":"could not inspect current client expiry"});return};body,err:=io.ReadAll(io.LimitReader(resp.Body,8<<20));resp.Body.Close();var envelope saaneiEnvelope;if err!=nil||json.Unmarshal(body,&envelope)!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"could not inspect current client expiry"});return};_,data,err:=findSaaneiClient(envelope.Obj,strings.TrimSpace(r.PathValue("email")));if err!=nil{writeJSON(w,404,map[string]string{"error":"client not found"});return};current:=int64(0);switch v:=data["expiryTime"].(type){case float64:current=int64(v);case int64:current=v};now:=time.Now().UnixMilli();if current<now{current=now};q.ExpiryTime=current+int64(q.Days)*24*time.Hour.Milliseconds()}
+ if q.ExpiryTime==0{writeJSON(w,400,map[string]string{"error":"expiry_time or positive days is required"});return}
  payload:=map[string]any{"expiry_time":q.ExpiryTime}
  if q.TotalGB!=nil{payload["total_gb"]=*q.TotalGB}
  body,_:=json.Marshal(payload)
