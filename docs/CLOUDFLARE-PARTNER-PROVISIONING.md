@@ -27,3 +27,11 @@ The generated client identifier is currently derived from a normalized customer 
 - Add Cloudflare DNS test/update integration tests with mocked API responses.
 - Add automated inbound recommendation: measure reachability/latency/handshake and only label an inbound “best” when the health criteria and protocol-specific checks pass. Never create an inbound solely from a domain/IP guess.
 - Run live acceptance against a real Cloudflare zone, real Saanei versions/forks, and two enrolled nodes before production rollout.
+
+## Tunnel sales activation codes
+
+Open **فروش تانل** to issue a one-time code against a verified enabled inbound on a connected Saanei panel. The product records its volume, validity period, device limit and optional flow. Codes are stored as SHA-256 hashes, expire after seven days, and are shown only once to the operator.
+
+Give the customer the code and the activation page URL `/#/redeem`. The customer enters the code and their name; Darkoob atomically reserves the code, creates the Saanei client, and returns subscription links if the panel version supports them. A redeemed code cannot be reused. Failed panel activations are marked failed so the operator can issue a replacement.
+
+The redemption endpoint is public by design, but only accepts high-entropy one-time codes. The customer should receive the code through a private channel. Live rate-limiting and abuse monitoring remain a production-hardening item.
