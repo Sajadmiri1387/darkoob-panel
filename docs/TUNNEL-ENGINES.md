@@ -36,9 +36,10 @@ Routes are currently installed on the Iran-side node only, with the remote GRE t
 
 | Engine | Planned role | Status |
 | --- | --- | --- |
-| WireGuard | Encrypted site-to-site and multi-hop links | Not implemented |
-| FRP | Reverse TCP/UDP forwarding | Not implemented |
-| Backhaul | TCP/UDP relay transport | Not implemented |
+| WireGuard | Encrypted site-to-site and multi-hop links | Not implemented; disabled in UI and rejected by API |
+| FRP | Reverse TCP/UDP forwarding | Not implemented; disabled in UI and rejected by API |
+| Backhaul | TCP/UDP relay transport | Not implemented; disabled in UI and rejected by API |
+| TCP Forward | Direct TCP port forwarding | Not implemented; disabled in UI and rejected by API |
 | Xray | Proxy/inbound integration | Not implemented |
 | SSH | Restricted diagnostics and maintenance | Not implemented |
 
