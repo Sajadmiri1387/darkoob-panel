@@ -5,7 +5,7 @@ import CloudflareManager from './CloudflareManager'
 import TunnelSales from './TunnelSales'
 import TunnelRedeem from './TunnelRedeem'
 import SaaneiInboundBuilder from './SaaneiInboundBuilder'
-import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, WandSparkles, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
+import { Activity, ArrowDownUp, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, WandSparkles, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
