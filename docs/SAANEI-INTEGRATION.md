@@ -22,7 +22,7 @@ Use HTTPS with a valid certificate. HTTP sends the login credentials over an une
 - Add, test, edit, and remove multiple independent panel connections.
 - View live inbound metadata and safe client metadata without exposing UUIDs, passwords, flows, private keys, or stream settings in list responses.
 - Create, edit (advanced JSON), enable, disable, and delete inbounds. Full inbound configuration is returned only to owner/admin/operator roles with Cache-Control: no-store.
-- Create clients with generated protocol credentials, update expiry/quota/device limits, enable/disable, renew, delete, and retrieve share/subscription links.
+- Create clients with generated protocol credentials, update expiry/quota/device limits, enable/disable, renew, delete, view/reset per-client traffic, and retrieve share/subscription links.
 - A Saanei panel can be assigned to only one partner at a time, preventing cross-partner client visibility. Partners can manage clients on their exclusively assigned panels; inbound configuration writes remain owner/admin/operator-only.
 - Connection status and last successful check are stored per panel.
 
