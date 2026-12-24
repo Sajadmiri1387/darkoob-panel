@@ -35,7 +35,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 
 ## Not yet implemented
 
-- Saanei compatibility across older/custom 3X-UI forks, detailed client traffic history aggregation, automatic per-panel usage synchronization, and inbound/client CRUD acceptance tests against real panels. Client API mutations target the current /panel/api/clients/* endpoints; older forks may require a compatibility adapter.
+- A complete compatibility matrix for every older/custom 3X-UI fork, direct TOTP-code login (2FA-enabled panels can use encrypted Bearer API-token mode), detailed client traffic history aggregation, automatic per-panel usage synchronization, and inbound/client CRUD acceptance tests against real panels. Client API mutations target current /panel/api/clients/* endpoints and fall back to legacy inbound-scoped endpoints on HTTP 404/405; unusual custom forks still require live verification.
 - FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
 - TCP Forward firewall automation, port ranges, UDP forwarding, original client-IP preservation, and automated health checks for the destination application.
 - GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
