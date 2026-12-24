@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var wireGuardIfName = regexp.MustCompile(`^dkwg[0-9a-f]{8}$`)
@@ -148,9 +149,13 @@ func verifyWireGuard(p map[string]any) error {
 	latest, err := exec.Command(wg, "show", iface, "latest-handshakes").CombinedOutput()
 	if err != nil { return fmt.Errorf("could not inspect WireGuard handshake: %s", strings.TrimSpace(string(latest))) }
 	found := false
+	now := time.Now().Unix()
 	for _, line := range strings.Split(strings.TrimSpace(string(latest)), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] != "0" { found = true }
+		if len(fields) == 2 {
+			ts, parseErr := strconv.ParseInt(fields[1], 10, 64)
+			if parseErr == nil && ts > 0 && now-ts >= 0 && now-ts <= 180 { found = true }
+		}
 	}
 	if !found { return fmt.Errorf("WireGuard handshake has not completed") }
 	return nil
