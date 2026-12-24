@@ -66,6 +66,18 @@ func (s *Server) resolvePolicyTunnel(ctx context.Context, tunnelID, localNode st
  return inboundPolicyTunnel{ID:tunnelID,Interface:iface,PeerIP:ip.To4().String()},nil
 }
 
+func (s *Server) resolvePolicyTunnelForHealth(ctx context.Context,tunnelID,localNode string)(inboundPolicyTunnel,error) {
+ var engine,status,localID string;var raw []byte
+ err:=s.db.QueryRowContext(ctx,`SELECT t.engine,t.status,l.node_id,t.config FROM tunnels t JOIN tunnel_endpoints l ON l.tunnel_id=t.id AND l.side='local' WHERE t.id=$1::uuid`,tunnelID).Scan(&engine,&status,&localID,&raw)
+ if err!=nil{return inboundPolicyTunnel{},errors.New("GRE tunnel record is unavailable")}
+ if engine!="gre"||(status!="active"&&status!="degraded")||localID!=localNode{return inboundPolicyTunnel{},errors.New("GRE tunnel is not attached to this Iran node")}
+ var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
+ if json.Unmarshal(raw,&cfg)!=nil{return inboundPolicyTunnel{},errors.New("GRE tunnel configuration is invalid")}
+ ip:=net.ParseIP(strings.TrimSpace(cfg.RemoteTunnelIP));if ip==nil||ip.To4()==nil{return inboundPolicyTunnel{},errors.New("GRE remote tunnel IPv4 address is invalid")}
+ compact:=strings.ReplaceAll(tunnelID,"-","");if len(compact)<8{return inboundPolicyTunnel{},errors.New("GRE tunnel ID is invalid")}
+ return inboundPolicyTunnel{ID:tunnelID,Interface:"dkgre"+compact[:8],PeerIP:ip.To4().String()},nil
+}
+
 func (s *Server) listInboundPolicies(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
  panelID:=strings.TrimSpace(r.PathValue("id"))
@@ -130,7 +142,7 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
  }
  if req.Mode=="gre" {
   var online bool;var version string
-  if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.12.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.12.0 or newer"});return }
+  if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.13.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.12.0 or newer"});return }
  }
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil { writeJSON(w,500,map[string]string{"error":"database error"});return };defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,panelID,inboundID);err!=nil { writeJSON(w,500,map[string]string{"error":"could not lock inbound policy"});return }
