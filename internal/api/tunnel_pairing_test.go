@@ -39,7 +39,7 @@ func TestTunnelEngineImplemented(t *testing.T) {
 		{engine: "wireguard", want: true},
 		{engine: "frp", want: false},
 		{engine: "backhaul", want: false},
-		{engine: "tcp-forward", want: false},
+		{engine: "tcp-forward", want: true},
 		{engine: "unknown", want: false},
 	}
 	for _, tt := range tests {
