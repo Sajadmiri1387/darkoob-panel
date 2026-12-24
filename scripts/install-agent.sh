@@ -85,14 +85,29 @@ systemctl daemon-reload
 systemctl enable --now darkoob-agent
 # The Agent exchanges the one-time enrollment token for a persistent node credential.
 # Remove the bootstrap secret from the root-owned EnvironmentFile once enrollment succeeds.
+enrolled=0
 for _ in $(seq 1 30); do
   if [[ -s /var/lib/darkoob-agent/node-token ]]; then
-    sed -i '/^ENROLLMENT_TOKEN=/d' /etc/darkoob-agent/agent.env
-    systemctl daemon-reload
-    systemctl restart darkoob-agent
+    enrolled=1
     break
   fi
   sleep 1
 done
-echo "Darkoob Agent installed. Check: systemctl status darkoob-agent"
+if [[ "$enrolled" -ne 1 ]]; then
+  echo "[error] Agent enrollment did not complete within 30 seconds." >&2
+  echo "The one-time enrollment token remains in /etc/darkoob-agent/agent.env so you can inspect connectivity and retry safely." >&2
+  systemctl --no-pager --full status darkoob-agent.service >&2 || true
+  journalctl -u darkoob-agent.service --no-pager -n 40 >&2 || true
+  exit 1
+fi
+sed -i '/^ENROLLMENT_TOKEN=/d' /etc/darkoob-agent/agent.env
+systemctl daemon-reload
+systemctl restart darkoob-agent.service
+sleep 2
+systemctl is-active --quiet darkoob-agent.service || {
+  echo "[error] Agent enrolled but did not remain active after removing the bootstrap token." >&2
+  systemctl --no-pager --full status darkoob-agent.service >&2 || true
+  exit 1
+}
+echo "Darkoob Agent installed and enrolled. Check: systemctl status darkoob-agent"
 echo "Logs: journalctl -u darkoob-agent -f"
