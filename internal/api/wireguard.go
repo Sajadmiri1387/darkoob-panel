@@ -58,6 +58,12 @@ func (s *Server) processWireGuardCommandAck(ctx context.Context, tx *sql.Tx, nod
 
 	switch commandType {
 	case "wireguard_prepare":
+		var tunnelStatus string
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM tunnels WHERE id=$1::uuid FOR UPDATE", meta.TunnelID).Scan(&tunnelStatus); err != nil { return err }
+		if tunnelStatus != "applying" { return nil }
+		var alreadyQueued int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM node_commands WHERE command_type='wireguard_apply' AND payload->>'tunnel_id'=$1", meta.TunnelID).Scan(&alreadyQueued); err != nil { return err }
+		if alreadyQueued > 0 { return nil }
 		var total, succeeded int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER(WHERE status='succeeded') FROM node_commands WHERE command_type='wireguard_prepare' AND payload->>'tunnel_id'=$1`, meta.TunnelID).Scan(&total,&succeeded); err != nil { return err }
 		if total != 2 || succeeded != 2 { return nil }
@@ -92,6 +98,12 @@ func (s *Server) processWireGuardCommandAck(ctx context.Context, tx *sql.Tx, nod
 			if _, err = tx.ExecContext(ctx,`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'wireguard_apply',$2::jsonb,'queued',now()+interval '5 minutes')`,items[i].node,string(applyPayload)); err != nil { return err }
 		}
 	case "wireguard_apply":
+		var tunnelStatus string
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM tunnels WHERE id=$1::uuid FOR UPDATE", meta.TunnelID).Scan(&tunnelStatus); err != nil { return err }
+		if tunnelStatus != "applying" { return nil }
+		var alreadyQueued int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM node_commands WHERE command_type='wireguard_verify' AND payload->>'tunnel_id'=$1", meta.TunnelID).Scan(&alreadyQueued); err != nil { return err }
+		if alreadyQueued > 0 { return nil }
 		var total, succeeded int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER(WHERE status='succeeded') FROM node_commands WHERE command_type='wireguard_apply' AND payload->>'tunnel_id'=$1`, meta.TunnelID).Scan(&total,&succeeded); err != nil { return err }
 		if total != 2 || succeeded != 2 { return nil }
@@ -105,6 +117,9 @@ func (s *Server) processWireGuardCommandAck(ctx context.Context, tx *sql.Tx, nod
 		_, err = tx.ExecContext(ctx,`UPDATE tunnels SET status='verifying',updated_at=now() WHERE id=$1::uuid AND status='applying'`,meta.TunnelID)
 		return err
 	case "wireguard_verify":
+		var tunnelStatus string
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM tunnels WHERE id=$1::uuid FOR UPDATE", meta.TunnelID).Scan(&tunnelStatus); err != nil { return err }
+		if tunnelStatus != "verifying" { return nil }
 		var total, succeeded int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER(WHERE status='succeeded') FROM node_commands WHERE command_type='wireguard_verify' AND payload->>'tunnel_id'=$1`, meta.TunnelID).Scan(&total,&succeeded); err != nil { return err }
 		if total==2 && succeeded==2 { _,err:=tx.ExecContext(ctx,`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='verifying'`,meta.TunnelID); return err }
