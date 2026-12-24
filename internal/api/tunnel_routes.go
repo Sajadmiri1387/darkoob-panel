@@ -94,6 +94,10 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
   if json.Unmarshal(backupCfgRaw,&backupCfg)!=nil||net.ParseIP(backupCfg.RemoteTunnelIP)==nil||net.ParseIP(backupCfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"backup GRE peer address is invalid"});return}
   backupIface="dkgre"+strings.ReplaceAll(backupTunnelID,"-","")[:8];backupPeer=backupCfg.RemoteTunnelIP
  }
+ if _,err=tx.ExecContext(r.Context(),`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,localNode,cidr);err!=nil{writeJSON(w,500,map[string]string{"error":"could not lock destination route"});return}
+ var routeExists bool
+ if err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnel_routes WHERE node_id=$1 AND destination_cidr=$2::cidr AND status IN ('applying','active','removing','degraded'))`,localNode,cidr).Scan(&routeExists);err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect existing destination routes"});return}
+ if routeExists{writeJSON(w,409,map[string]string{"error":"برای این شبکه مقصد روی سرور ایران از قبل Route فعال یا در حال اجرا وجود دارد."});return}
  var routeID string
  err=tx.QueryRowContext(r.Context(),`INSERT INTO tunnel_routes(tunnel_id,node_id,destination_cidr,peer_ip,backup_tunnel_id,backup_interface,backup_peer_ip,active_tunnel_id,failover_state,next_check_at,status)
  VALUES($1::uuid,$2,$3::cidr,$4::inet,NULLIF($5,'')::uuid,NULLIF($6,''),NULLIF($7,'')::inet,$1::uuid,'primary',CASE WHEN $5<>'' THEN now()+interval '20 seconds' ELSE NULL END,'applying') RETURNING id::text`,tunnelID,localNode,cidr,cfg.RemoteTunnelIP,backupTunnelID,backupIface,backupPeer).Scan(&routeID)
