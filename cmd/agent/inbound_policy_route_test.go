@@ -30,3 +30,17 @@ func TestValidateInboundPolicyRouteRejectsUnsafePayload(t *testing.T) {
  }
  for i, p := range cases { if _,_,_,_,_,err := validateInboundPolicyRoute(p); err == nil { t.Fatalf("case %d should be rejected", i) } }
 }
+
+func TestRouteTableOwnershipIsExactAndCoversEveryRoute(t *testing.T) {
+ valid := "default via 10.77.0.2 dev dkgre1234abcd proto 186\n10.77.0.0/24 dev dkgre1234abcd proto 186"
+ if err := routeTableIsDarkoobOwned(valid); err != nil { t.Fatalf("Darkoob routes should be accepted: %v", err) }
+ invalid := []string{
+  "default via 10.77.0.2 dev dkgre1234abcd proto 1860",
+  "default via 10.77.0.2 dev dkgre1234abcd proto static",
+  "10.0.0.0/8 via 192.0.2.1 proto 186\n192.168.0.0/16 dev eth0 proto kernel",
+ }
+ for _, route := range invalid {
+  if err := routeTableIsDarkoobOwned(route); err == nil { t.Errorf("foreign route table content should be rejected: %q", route) }
+ }
+ if err := routeTableIsDarkoobOwned(""); err != nil { t.Fatalf("empty table should be accepted: %v", err) }
+}
