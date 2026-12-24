@@ -5,7 +5,7 @@ import (
  "encoding/json"
  "net/http"
  "net/http/httptest"
- "strings"
+ "io"
  "testing"
 )
 
@@ -29,7 +29,7 @@ func TestSaaneiLegacyAddClientPayload(t *testing.T) {
 }
 
 func TestSaaneiEndpointMissingDetection(t *testing.T){
- for _,code:=range []int{http.StatusNotFound,http.StatusMethodNotAllowed}{response:=&http.Response{StatusCode:code,Body:ioNopCloser(strings.NewReader("missing"))};if !saaneiEndpointMissing(response){t.Errorf("status %d not detected",code)}}
- response:=&http.Response{StatusCode:http.StatusBadGateway,Body:ioNopCloser(strings.NewReader("error"))}
+ for _,code:=range []int{http.StatusNotFound,http.StatusMethodNotAllowed}{response:=&http.Response{StatusCode:code,Body:io.NopCloser(strings.NewReader("missing"))};if !saaneiEndpointMissing(response){t.Errorf("status %d not detected",code)}}
+ response:=&http.Response{StatusCode:http.StatusBadGateway,Body:io.NopCloser(strings.NewReader("error"))}
  if saaneiEndpointMissing(response){t.Fatal("502 should not be treated as a missing endpoint")}
 }
