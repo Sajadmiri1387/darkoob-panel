@@ -38,8 +38,8 @@ func validateTCPForward(p map[string]any) (tcpForwardConfig, error) {
 	cfg.ForwardID = stringField(p, "forward_id")
 	cfg.TargetHost = stringField(p, "target_host")
 	listen, ok := p["listen_port"].(float64)
-	if !ok || listen < 1 || listen > 65535 || listen != float64(int(listen)) {
-		return cfg, fmt.Errorf("listen_port must be between 1 and 65535")
+	if !ok || listen < 1024 || listen > 65535 || listen != float64(int(listen)) {
+		return cfg, fmt.Errorf("listen_port must be between 1024 and 65535")
 	}
 	target, ok := p["target_port"].(float64)
 	if !ok || target < 1 || target > 65535 || target != float64(int(target)) {
