@@ -19,6 +19,28 @@ It then creates the owner account automatically or accepts an email and password
 
 The installer refuses to overwrite an existing Darkoob installation. It creates a dedicated PostgreSQL database and restricted system service, keeps the API bound to localhost, and configures Caddy to serve the dashboard only at the generated login path. API routes remain available to the dashboard and are protected by the application session/authorization checks.
 
+## Updating an existing central panel
+
+The central panel updater is separate from the remote-node Agent updater. On an existing installation, download and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/darkoob-panel/main/scripts/update-panel.sh -o update-panel.sh
+sudo bash update-panel.sh
+```
+
+It checks for local source edits, runs Go tests and vet, rebuilds the API and dashboard, restarts the service, and verifies the local health endpoint. If the post-deploy health check fails, it restores the previous API binary and dashboard. It preserves `/etc/darkoob-panel/panel.env` and PostgreSQL data. Back up PostgreSQL before production updates.
+
+## Updating remote Agents
+
+After publishing Agent release `v0.8.0` or newer, run on each enrolled node:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/darkoob-panel/main/scripts/update-agent.sh -o update-agent.sh
+sudo bash update-agent.sh
+```
+
+The updater verifies the release checksum and refuses Agent releases older than v0.8.0. Multi-backup GRE failover requires v0.8.0 or newer.
+
 Useful commands:
 
 ```bash
