@@ -57,7 +57,9 @@ func validateInboundPolicyRoute(p map[string]any) (iface, peer string, mark uint
 func inspectInboundPolicyRule(priority, mark, table string) (bool, error) {
  out, err := exec.Command("ip", "-4", "rule", "show").CombinedOutput()
  if err != nil { return false, fmt.Errorf("could not inspect policy rules: %s", strings.TrimSpace(string(out))) }
- expected := "fwmark " + mark + "/0xffffffff lookup " + table
+ parsedMark, parseErr := strconv.ParseUint(mark, 10, 32)
+ if parseErr != nil { return false, fmt.Errorf("invalid fwmark during rule inspection") }
+ expected := fmt.Sprintf("fwmark 0x%x/0xffffffff lookup %s", parsedMark, table)
  for _, line := range strings.Split(string(out), "\n") {
   line = strings.TrimSpace(line)
   if !strings.HasPrefix(line, priority+":") { continue }
