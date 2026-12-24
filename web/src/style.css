@@ -1534,3 +1534,29 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .cloudflare-actions select{min-width:190px}
 .cloudflare-actions button{display:flex;align-items:center;gap:6px}
 @media(max-width:720px){.cloudflare-form{grid-template-columns:1fr}.cloudflare-list>article{align-items:stretch;flex-direction:column}.cloudflare-actions{display:grid;grid-template-columns:1fr auto}.cloudflare-actions select{grid-column:1/-1;width:100%}.cloudflare-form button{width:100%;justify-content:center}}
+
+/* Tunnel sales and customer activation */
+.tunnel-sales,.tunnel-redeem{display:grid;gap:16px}
+.tunnel-sale-form,.tunnel-redeem-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tunnel-sale-form label,.tunnel-redeem-form label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+.tunnel-sale-form input,.tunnel-sale-form select,.tunnel-redeem-form input{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
+.tunnel-sale-form button,.tunnel-redeem-form button{grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:8px}
+.tunnel-issued-code{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:15px;padding:15px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-2)}
+.tunnel-issued-code>div{display:grid;gap:6px}
+.tunnel-issued-code small{color:var(--muted);font-size:10px}
+.tunnel-issued-code strong{font:700 19px ui-monospace,monospace;letter-spacing:1px;color:var(--text);overflow-wrap:anywhere}
+.tunnel-issued-code button{display:flex;align-items:center;gap:7px}
+.tunnel-code-list{display:grid;gap:8px}
+.tunnel-code-list>article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);min-width:0}
+.tunnel-code-list>article>div{display:grid;gap:5px;min-width:0}
+.tunnel-code-list small{color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.tunnel-code-status{padding:5px 9px;border-radius:20px;background:var(--surface);font-size:10px;white-space:nowrap}
+.tunnel-code-status.redeemed{color:var(--success,#72d5a5)}
+.tunnel-code-status.failed{color:var(--danger,#f28a8a)}
+.tunnel-redeem{max-width:760px;margin-inline:auto}
+.tunnel-redeem-result{display:grid;gap:7px;margin-top:16px;padding:15px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-2)}
+.tunnel-redeem-result h4{display:flex;align-items:center;gap:8px;margin:0 0 5px}
+.tunnel-redeem-result h4 svg{color:var(--success,#72d5a5)}
+.tunnel-redeem-result p{margin:0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.tunnel-redeem-result pre{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);direction:ltr;text-align:left;font-size:11px}
+@media(max-width:620px){.tunnel-sale-form,.tunnel-redeem-form{grid-template-columns:1fr}.tunnel-sale-form button,.tunnel-redeem-form button{width:100%;justify-content:center}.tunnel-code-list>article{align-items:flex-start;flex-direction:column}}
