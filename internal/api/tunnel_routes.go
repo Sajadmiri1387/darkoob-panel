@@ -83,7 +83,7 @@ func (s *Server) deleteTunnelRoute(w http.ResponseWriter,r *http.Request){
  routeID:=strings.TrimSpace(r.PathValue("id"))
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var tunnelID,nodeID,cidr,peer,status string
- err=tx.QueryRowContext(r.Context(),`SELECT tunnel_id::text,node_id,host(destination_cidr),host(peer_ip),status FROM tunnel_routes WHERE id=$1::uuid FOR UPDATE`,routeID).Scan(&tunnelID,&nodeID,&cidr,&peer,&status)
+ err=tx.QueryRowContext(r.Context(),`SELECT tunnel_id::text,node_id,destination_cidr::text,host(peer_ip),status FROM tunnel_routes WHERE id=$1::uuid FOR UPDATE`,routeID).Scan(&tunnelID,&nodeID,&cidr,&peer,&status)
  if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"route not found"});return}
  if err!=nil{writeJSON(w,400,map[string]string{"error":"invalid route id"});return}
  if status=="removing"{writeJSON(w,409,map[string]string{"error":"route removal is already in progress"});return}
