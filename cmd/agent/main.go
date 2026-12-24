@@ -35,6 +35,7 @@ func main() {
  if apiURL==""||id==""||name=="" {log.Fatal("CONTROL_PLANE_URL, NODE_ID and NODE_NAME are required")}
  client:=&http.Client{Timeout:10*time.Second}
  info:=nodeInfo{ID:id,Name:name,OS:runtime.GOOS,Arch:runtime.GOARCH,AgentVersion:agentVersion}
+ if err:=restoreWireGuardState();err!=nil{log.Printf("WireGuard startup recovery warning: %v",err)}
  if token=="" {
   if enrollment=="" {log.Fatal("set NODE_TOKEN or a one-time ENROLLMENT_TOKEN")}
   issued,err:=enroll(client,apiURL,enrollment,info);if err!=nil{log.Fatalf("enrollment failed: %v",err)}
