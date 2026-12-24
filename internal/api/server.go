@@ -55,6 +55,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds",s.listSaaneiInbounds)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds",s.addSaaneiInbound)
  mux.HandleFunc("PATCH /api/v1/saanei/panels/{id}/inbounds/{inboundID}",s.updateSaaneiInbound)
+ mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds/{inboundID}/config",s.getSaaneiInboundConfig)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/enable",s.enableSaaneiInbound)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/disable",s.disableSaaneiInbound)
  mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}/inbounds/{inboundID}",s.deleteSaaneiInbound)
