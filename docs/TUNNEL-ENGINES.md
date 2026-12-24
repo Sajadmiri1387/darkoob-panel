@@ -28,7 +28,7 @@ The first route manager applies selected IPv4 destination networks on the Iran-s
 - Route changes are sent as typed `gre_route_apply` / `gre_route_remove` commands; no shell strings are accepted.
 - The panel records `applying`, `active`, `removing`, `failed`, and `degraded` states from Agent acknowledgements.
 - The Agent refuses to replace or delete a route in the dedicated table unless it is marked with protocol 186.
-- The route manager does not alter the system default route. If a backup GRE tunnel is selected, the Iran-side Agent checks both paths every 30 seconds, switches the scoped destination route to the backup when the primary peer is unreachable, and switches back after the primary peer responds again. If both peers are unreachable, it preserves the last selected route and reports `both_down`.
+- The dashboard refreshes route state every 15 seconds and shows the latest primary/backup reachability results and probe time. Probe outcomes are persisted by the API. The route manager does not alter the system default route. If a backup GRE tunnel is selected, the Iran-side Agent checks both paths every 30 seconds, switches the scoped destination route to the backup when the primary peer is unreachable, and switches back after the primary peer responds again. If both peers are unreachable, it preserves the last selected route and reports `both_down`.
 
 Routes are currently installed on the Iran-side node only, with the remote GRE tunnel address as next hop. The optional backup must be another active GRE tunnel originating from the same Iran-side node. The remote network must be reachable through the outside-side server's existing routing configuration.
 
