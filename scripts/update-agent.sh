@@ -28,6 +28,12 @@ if [[ "$(id -u)" -ne 0 ]]; then echo "Run this updater as root (sudo)." >&2; exi
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v sha256sum >/dev/null || { echo "sha256sum is required" >&2; exit 1; }
 command -v systemctl >/dev/null || { echo "systemd is required" >&2; exit 1; }
+if ! command -v wg >/dev/null 2>&1; then
+  command -v apt-get >/dev/null 2>&1 || { echo "wireguard-tools is missing; install it manually on this distribution." >&2; exit 1; }
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y wireguard-tools
+fi
 systemctl cat "$SERVICE" >/dev/null 2>&1 || { echo "Darkoob Agent service is not installed." >&2; exit 1; }
 [[ -x "$BIN" ]] || { echo "Installed Agent binary was not found." >&2; exit 1; }
 
@@ -40,7 +46,7 @@ if [[ ! "$effective_url" =~ /releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)/ ]]; th
   exit 1
 fi
 release_tag="${BASH_REMATCH[1]}"
-minimum_tag="v0.8.0"
+minimum_tag="v0.9.0"
 if [[ "$(printf '%s\n' "$minimum_tag" "$release_tag" | sort -V | head -n1)" != "$minimum_tag" ]]; then
   echo "Agent release $release_tag is too old; Darkoob requires $minimum_tag or newer." >&2
   exit 1
