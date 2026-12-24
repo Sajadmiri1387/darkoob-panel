@@ -5,7 +5,6 @@ import (
  "crypto/rand"
  "encoding/hex"
  "encoding/json"
- "errors"
  "fmt"
  "io"
  "net/http"
@@ -64,7 +63,7 @@ func (s *Server) redeemTunnelSaleCode(w http.ResponseWriter,r *http.Request){
  q.Code=strings.ToUpper(strings.TrimSpace(q.Code));q.CustomerName=strings.TrimSpace(q.CustomerName)
  if len(q.Code)!=43||!strings.HasPrefix(q.Code,"DK-")||q.CustomerName==""||len([]rune(q.CustomerName))>120{writeJSON(w,400,map[string]string{"error":"valid activation code and customer name are required"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
- var id,panelID string;var inboundID,days,limitIP int;var totalGB float64;var flow string
+ var id,panelID string;var inboundID int64;var days,limitIP int;var totalGB float64;var flow string
  err=tx.QueryRowContext(r.Context(),`SELECT id::text,panel_id::text,inbound_id,total_gb,days,limit_ip,flow FROM tunnel_sale_codes WHERE code_hash=$1 AND status='issued' AND expires_at>now() FOR UPDATE`,hashToken(q.Code)).Scan(&id,&panelID,&inboundID,&totalGB,&days,&limitIP,&flow)
  if err!=nil{writeJSON(w,404,map[string]string{"error":"activation code is invalid, expired or already used"});return}
  if _,err=tx.ExecContext(r.Context(),`UPDATE tunnel_sale_codes SET status='redeeming',customer_name=$2 WHERE id=$1::uuid`,id,q.CustomerName);err!=nil{writeJSON(w,500,map[string]string{"error":"could not reserve activation code"});return}
