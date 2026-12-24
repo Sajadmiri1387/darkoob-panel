@@ -17,15 +17,16 @@ type partnerProfile struct {
  MaxNodes int `json:"max_nodes"`
  MaxTunnels int `json:"max_tunnels"`
  CreditBalance string `json:"credit_balance"`
+ CommissionBalance string `json:"commission_balance"`
  CreatedAt time.Time `json:"created_at"`
 }
 
 func (s *Server) listPartners(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
- rows,err:=s.db.QueryContext(r.Context(),`SELECT u.id::text,u.email,p.display_name,p.enabled,p.max_nodes,p.max_tunnels,p.credit_balance::text,p.created_at FROM partner_profiles p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC`)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT u.id::text,u.email,p.display_name,p.enabled,p.max_nodes,p.max_tunnels,p.credit_balance::text,p.commission_balance::text,p.created_at FROM partner_profiles p JOIN users u ON u.id=p.user_id ORDER BY p.created_at DESC`)
  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not load partner accounts"}); return }; defer rows.Close()
  items:=make([]partnerProfile,0)
- for rows.Next(){var p partnerProfile;if err=rows.Scan(&p.UserID,&p.Email,&p.DisplayName,&p.Enabled,&p.MaxNodes,&p.MaxTunnels,&p.CreditBalance,&p.CreatedAt);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read partner accounts"});return};items=append(items,p)}
+ for rows.Next(){var p partnerProfile;if err=rows.Scan(&p.UserID,&p.Email,&p.DisplayName,&p.Enabled,&p.MaxNodes,&p.MaxTunnels,&p.CreditBalance,&p.CommissionBalance,&p.CreatedAt);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read partner accounts"});return};items=append(items,p)}
  if err=rows.Err();err!=nil{writeJSON(w,500,map[string]string{"error":"could not read partner accounts"});return}
  writeJSON(w,200,map[string]any{"items":items})
 }
