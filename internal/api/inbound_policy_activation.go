@@ -24,7 +24,7 @@ func (s *Server) applyInboundPolicy(w http.ResponseWriter,r *http.Request) {
  var policyID,nodeID,mode,tag,tunnelID string;var mark sql.NullInt64;var backupJSON []byte
  if err:=s.db.QueryRowContext(r.Context(),`SELECT id::text,node_id,mode,inbound_tag,COALESCE(primary_tunnel_id::text,''),fwmark,backup_tunnel_ids FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2`,panelID,inboundID).Scan(&policyID,&nodeID,&mode,&tag,&tunnelID,&mark,&backupJSON);err!=nil { writeJSON(w,404,map[string]string{"error":"inbound policy draft not found"});return }
  if mode=="direct" {
-  res,err:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='active',xray_status='direct',agent_status='not_required',health_state='direct',primary_recovery_count=0,last_active_tunnel_id=NULL,last_error='',updated_at=now() WHERE id=$1::uuid AND state IN ('draft','failed')`,policyID)
+  res,err:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='active',xray_status='direct',xray_error='',agent_status='not_required',health_state='direct',primary_recovery_count=0,last_active_tunnel_id=NULL,last_error='',updated_at=now() WHERE id=$1::uuid AND state IN ('draft','failed')`,policyID)
   if err!=nil { writeJSON(w,500,map[string]string{"error":"could not activate direct policy"});return };affected,_:=res.RowsAffected();if affected==0{writeJSON(w,409,map[string]string{"error":"policy is not in an editable draft state"});return }
   writeJSON(w,200,map[string]any{"id":policyID,"state":"active","mode":"direct","message":"Direct uses the node's normal routing table; no Xray or Agent route mutation was required."});return
  }
@@ -79,6 +79,7 @@ func (s *Server) runInboundPolicyWorker() {
   _=s.processNextInboundPolicy(ctx)
   _=s.processNextInboundPolicyRemoval(ctx)
   _=s.queueInboundPolicyHealthChecks(ctx)
+  _=s.reconcileActiveInboundPolicyXray(ctx)
   cancel()
  }
 }
@@ -112,7 +113,7 @@ func (s *Server) applyXrayForInboundPolicy(ctx context.Context,policyID,panelID,
  if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,saved)}
  runtime,err:=saaneiRunningXrayConfig(ctx,client,base,csrf);if err==nil{err=hasManagedXrayInboundPolicy(runtime,inboundTag,mark)}
  if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,saved)}
- _,err=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state='active',xray_status='verified',agent_status='installed',last_error='',updated_at=now() WHERE id=$1::uuid AND state='applying'`,policyID)
+ _,err=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state='active',xray_status='verified',xray_error='',last_xray_check_at=now(),next_xray_check_at=now()+interval '5 minutes',agent_status='installed',last_error='',updated_at=now() WHERE id=$1::uuid AND state='applying'`,policyID)
  return err
 }
 
