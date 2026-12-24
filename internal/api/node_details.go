@@ -9,6 +9,7 @@ import (
 func (s *Server) getNodeDetails(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
  id:=r.PathValue("id")
+ if u,ok:=s.partnerSession(r);ok&&!s.partnerHasResource(r,u.ID,"node",id){writeJSON(w,http.StatusForbidden,map[string]string{"error":"node is not assigned to your account"});return}
  var name,osName,arch,status,agentVersion string
  var address sql.NullString
  var lastSeen sql.NullTime

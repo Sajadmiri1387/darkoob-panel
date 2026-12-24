@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, UserRound, History, BarChart3, Zap } from 'lucide-react'
+import PartnersPanel from './PartnersPanel'
+import PartnerPortal from './PartnerPortal'
+import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
@@ -266,6 +268,118 @@ function DashboardNodeList({go}:{go:(id:string)=>void}){
 function OverviewDashboard({go}:{go:(id:string)=>void}){
  return <div className="dk-dashboard ref-dashboard"><DashboardNetworkHero go={go}/><LiveStats/><div className="ref-middle"><DashboardNodeList go={go}/><section className="ref-card ref-map"><div className="ref-card-title"><b>نقشه شبکه</b><Globe2 size={20}/></div><NetworkTopology onAdd={()=>go('servers')}/></section><section className="ref-card ref-chart"><div className="ref-card-title"><b>مانیتورینگ منابع</b><Activity size={20}/></div><TrafficMonitor/></section></div><div className="ref-bottom"><section className="ref-card"><div className="ref-card-title"><b>آخرین فعالیت‌ها</b><Activity size={21}/></div><EventLog/></section><section className="ref-card ref-system"><div className="ref-card-title"><b>خلاصه زیرساخت</b><BarChart3 size={21}/></div><div className="ref-system-content"><div className="ref-ring"><strong>—</strong><small>سلامت</small></div><div className="ref-checks"><span>وضعیت سرورها <i/></span><span>وضعیت تانل‌ها <i/></span><span>داده Agent <i/></span><span>اتصال API <i/></span></div></div></section><section className="ref-card ref-info"><div className="ref-card-title"><b>اطلاعات سریع</b><Zap size={21}/></div><div className="ref-info-row"><span>نسخه پنل</span><b>v0.5.0</b></div><div className="ref-info-row"><span>آخرین بروزرسانی</span><b>—</b></div><div className="ref-info-row"><span>زمان سرور</span><b>{new Date().toLocaleTimeString('fa-IR')}</b></div></section></div></div>
 }
+
+type SaaneiPanel = {id:string;name:string;base_url:string;username:string;last_status:string;last_checked_at?:string}
+function SaaneiManager(){
+ const [panels,setPanels]=useState<SaaneiPanel[]>([])
+ const [selected,setSelected]=useState<string>('')
+ const [editId,setEditId]=useState<string>('')
+ const [inbounds,setInbounds]=useState<any[]>([])
+ const [loading,setLoading]=useState(true)
+ const [busy,setBusy]=useState(false)
+ const [message,setMessage]=useState('')
+ const [encryptionReady,setEncryptionReady]=useState(true)
+ const [isPartner,setIsPartner]=useState(false)
+ const [clientForm,setClientForm]=useState({email:'',expiry:'',total_gb:'0',limit_ip:'0'})
+ const [clientBusy,setClientBusy]=useState(false)
+ const [inboundEditor,setInboundEditor]=useState(false)
+ const [inboundEditID,setInboundEditID]=useState<number|null>(null)
+ const [inboundJSON,setInboundJSON]=useState(JSON.stringify({remark:'Darkoob VLESS',enable:true,port:8443,protocol:'vless',settings:{clients:[],decryption:'none',fallbacks:[]},streamSettings:{network:'tcp',security:'none',tcpSettings:{acceptProxyProtocol:false,header:{type:'none'}}},sniffing:{enabled:true,destOverride:['http','tls','quic'],routeOnly:false},expiryTime:0,total:0},null,2))
+ const [form,setForm]=useState({name:'',base_url:'https://',username:'',password:''})
+ async function loadPanels(){
+  setLoading(true);try{const r=await fetch('/api/v1/saanei/panels',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پنل‌ها ناموفق بود');setPanels(d.items||[]);setEncryptionReady(d.encryption_ready!==false)}catch(e){setMessage(e instanceof Error?e.message:'خطا در دریافت اطلاعات')}finally{setLoading(false)}
+ }
+ useEffect(()=>{fetch('/api/v1/auth/me',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>setIsPartner(d?.user?.role==='partner')).catch(()=>{});void loadPanels()},[])
+ async function addPanel(e:React.FormEvent){
+  e.preventDefault();setBusy(true);setMessage('')
+  try{const r=await fetch(editId?'/api/v1/saanei/panels/'+encodeURIComponent(editId):'/api/v1/saanei/panels',{method:editId?'PATCH':'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});const d=await r.json();if(!r.ok)throw new Error(d.error||'اتصال پنل ناموفق بود');setForm({name:'',base_url:'https://',username:'',password:''});setEditId('');setSelected(d.id);setMessage(editId?'اتصال سنایی با موفقیت بروزرسانی شد.':'اتصال سنایی با موفقیت تست و ذخیره شد.');await loadPanels();await loadInbounds(d.id)}catch(e){setMessage(e instanceof Error?e.message:'اتصال ناموفق بود')}finally{setBusy(false)}
+ }
+ async function loadInbounds(id:string){
+  setSelected(id);setInbounds([]);setBusy(true);setMessage('')
+  try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(id)+'/inbounds',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت اینباندها ناموفق بود');setInbounds(Array.isArray(d.items)?d.items:[])}catch(e){setMessage(e instanceof Error?e.message:'خطا در دریافت اینباندها')}finally{setBusy(false)}
+ }
+ async function openInboundEditor(item?:any){
+  if(!selected)return;setInboundEditID(item?Number(item.id):null);setInboundEditor(true)
+  if(item){setClientBusy(true);try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/inbounds/'+item.id+'/config',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پیکربندی ناموفق بود');setInboundJSON(JSON.stringify(d,null,2))}catch(e){setMessage(e instanceof Error?e.message:'خطا در دریافت تنظیمات')}finally{setClientBusy(false)}}
+  else setInboundJSON(JSON.stringify({remark:'Darkoob VLESS',enable:true,port:8443,protocol:'vless',settings:{clients:[],decryption:'none',fallbacks:[]},streamSettings:{network:'tcp',security:'none',tcpSettings:{acceptProxyProtocol:false,header:{type:'none'}}},sniffing:{enabled:true,destOverride:['http','tls','quic'],routeOnly:false},expiryTime:0,total:0},null,2))
+ }
+ async function saveInboundConfig(e:React.FormEvent){
+  e.preventDefault();if(!selected)return;let payload:any;try{payload=JSON.parse(inboundJSON)}catch{setMessage('ساختار JSON معتبر نیست.');return}
+  setClientBusy(true);try{const url='/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/inbounds'+(inboundEditID?'/'+inboundEditID:'');const r=await fetch(url,{method:inboundEditID?'PATCH':'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw new Error(d.error||'ذخیره اینباند ناموفق بود');setInboundEditor(false);setInboundEditID(null);setMessage(inboundEditID?'پیکربندی اینباند بروزرسانی شد.':'اینباند جدید ساخته شد.');await loadInbounds(selected)}catch(e){setMessage(e instanceof Error?e.message:'خطا در ذخیره اینباند')}finally{setClientBusy(false)}
+ }
+ async function addSaaneiClient(e:React.FormEvent,inboundId:number){
+  e.preventDefault();if(!selected)return;setClientBusy(true);setMessage('')
+  try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/clients',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({inbound_id:inboundId,email:clientForm.email,expiry_time:clientForm.expiry?new Date(clientForm.expiry).getTime():0,total_gb:Number(clientForm.total_gb),limit_ip:Number(clientForm.limit_ip)})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ساخت کاربر ناموفق بود');setClientForm({email:'',expiry:'',total_gb:'0',limit_ip:'0'});setMessage('کاربر در پنل سنایی ساخته شد.');await loadInbounds(selected)}catch(e){setMessage(e instanceof Error?e.message:'خطا در ساخت کاربر')}finally{setClientBusy(false)}
+ }
+ async function editSaaneiClientLimits(client:any){
+  if(!selected)return
+  const currentGB=Number(client.totalGB||0)>0?String(Math.round(Number(client.totalGB)/1073741824*10)/10):'0'
+  const gb=window.prompt('حجم کل مجاز به گیگابایت (۰ = نامحدود)',currentGB);if(gb===null)return
+  const currentDays=Number(client.expiryTime||0)>0?String(Math.max(1,Math.ceil((Number(client.expiryTime)-Date.now())/86400000))):'0'
+  const days=window.prompt('روز باقی‌مانده از امروز (۰ = بدون انقضا)',currentDays);if(days===null)return
+  const limit=window.prompt('حداکثر دستگاه همزمان (۰ = نامحدود)',String(client.limitIp||0));if(limit===null)return
+  const totalGB=Number(gb),daysNum=Number(days),limitIP=Number(limit)
+  if(!Number.isFinite(totalGB)||totalGB<0||!Number.isFinite(daysNum)||daysNum<0||!Number.isInteger(limitIP)||limitIP<0){setMessage('مقادیر واردشده معتبر نیستند.');return}
+  const expiryTime=daysNum===0?0:Date.now()+daysNum*86400000
+  setClientBusy(true);try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/clients/'+encodeURIComponent(client.email),{method:'PATCH',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({total_gb:totalGB,expiry_time:expiryTime,limit_ip:limitIP})});const d=await r.json();if(!r.ok)throw new Error(d.error||'ویرایش محدودیت ناموفق بود');setMessage('محدودیت کاربر بروزرسانی شد.');await loadInbounds(selected)}catch(e){setMessage(e instanceof Error?e.message:'خطا در ویرایش کاربر')}finally{setClientBusy(false)}
+ }
+ async function showSaaneiClientTraffic(email:string){
+  if(!selected)return;setClientBusy(true);try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/clients/'+encodeURIComponent(email)+'/traffic',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت ترافیک ناموفق بود');setMessage('آمار ترافیک '+email+': '+JSON.stringify(d.traffic))}catch(e){setMessage(e instanceof Error?e.message:'خطا در دریافت ترافیک')}finally{setClientBusy(false)}
+ }
+ async function resetSaaneiClientTraffic(email:string){
+  if(!selected||!window.confirm('آمار مصرف این کاربر صفر شود؟'))return;setClientBusy(true);try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/clients/'+encodeURIComponent(email)+'/reset-traffic',{method:'POST',credentials:'include'});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'ریست ترافیک ناموفق بود')}setMessage('آمار مصرف کاربر صفر شد.')}catch(e){setMessage(e instanceof Error?e.message:'خطا در ریست ترافیک')}finally{setClientBusy(false)}
+ }
+ async function copySaaneiClientLinks(email:string){
+  if(!selected)return;setClientBusy(true);try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/clients/'+encodeURIComponent(email)+'/links',{credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت لینک ناموفق بود');const raw=d.links;const links=Array.isArray(raw)?raw.map((v:any)=>typeof v==='string'?v:(v.url||v.link||'')).filter(Boolean):typeof raw==='string'?[raw]:[];if(!links.length)throw new Error('برای این کاربر لینک قابل اشتراک پیدا نشد.');await navigator.clipboard.writeText(links.join('\n'));setMessage(links.length+' لینک اتصال کپی شد. با احتیاط ارسال کن؛ این لینک‌ها محرمانه هستند.')}catch(e){setMessage(e instanceof Error?e.message:'خطا در دریافت لینک')}finally{setClientBusy(false)}
+ }
+ async function saaneiClientAction(email:string,action:'enable'|'disable'|'delete'|'renew'){
+  if(!selected)return;if(action==='delete'&&!window.confirm('این کاربر از پنل سنایی حذف شود؟'))return
+  setClientBusy(true);try{const base='/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/clients/'+encodeURIComponent(email);let r:Response
+   if(action==='delete')r=await fetch(base,{method:'DELETE',credentials:'include'})
+   else if(action==='renew')r=await fetch(base+'/renew',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiry_time:Date.now()+30*24*60*60*1000})})
+   else r=await fetch(base+'/'+action,{method:'POST',credentials:'include'})
+   if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'عملیات کاربر ناموفق بود')}
+   setMessage(action==='delete'?'کاربر حذف شد.':action==='renew'?'اعتبار کاربر ۳۰ روز تمدید شد.':action==='enable'?'کاربر فعال شد.':'کاربر غیرفعال شد.')
+   await loadInbounds(selected)
+  }catch(e){setMessage(e instanceof Error?e.message:'خطا در عملیات کاربر')}finally{setClientBusy(false)}
+ }
+ async function saaneiInboundAction(inboundId:number,action:'enable'|'disable'|'delete'){
+  if(!selected)return;if(action==='delete'&&!window.confirm('این اینباند و تمام کاربران متصل به آن حذف شوند؟'))return
+  setClientBusy(true);try{const url='/api/v1/saanei/panels/'+encodeURIComponent(selected)+'/inbounds/'+inboundId;const r=await fetch(action==='delete'?url:url+'/'+action,{method:action==='delete'?'DELETE':'POST',credentials:'include'});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'عملیات اینباند ناموفق بود')}setMessage(action==='delete'?'اینباند حذف شد.':action==='enable'?'اینباند فعال شد.':'اینباند غیرفعال شد.');await loadInbounds(selected)}catch(e){setMessage(e instanceof Error?e.message:'خطا در عملیات اینباند')}finally{setClientBusy(false)}
+ }
+ async function testPanel(id:string){
+  setBusy(true);setMessage('')
+  try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(id)+'/test',{method:'POST',credentials:'include'});const d=await r.json();if(!r.ok)throw new Error(d.error||'تست اتصال ناموفق بود');setMessage('اتصال برقرار است · '+d.inbounds+' اینباند شناسایی شد.');await loadPanels()}catch(e){setMessage(e instanceof Error?e.message:'تست اتصال ناموفق بود');await loadPanels()}finally{setBusy(false)}
+ }
+ async function removePanel(id:string){
+  if(!window.confirm('این اتصال از دارکوب حذف شود؟'))return
+  setBusy(true);try{const r=await fetch('/api/v1/saanei/panels/'+encodeURIComponent(id),{method:'DELETE',credentials:'include'});if(!r.ok){const d=await r.json();throw new Error(d.error||'حذف ناموفق بود')}if(selected===id){setSelected('');setInbounds([])}setMessage('اتصال حذف شد.');await loadPanels()}catch(e){setMessage(e instanceof Error?e.message:'حذف ناموفق بود')}finally{setBusy(false)}
+ }
+ return <div className="saanei-workspace">
+  <section className="panel saanei-intro"><div className="saanei-intro-icon"><PanelsTopLeft size={25}/></div><div><h3>مرکز مدیریت سنایی</h3><p>اتصال چند پنل 3X-UI / Saneei و مشاهده اینباندهای همه سرورها در یک داشبورد مرکزی.</p></div><span className="saanei-count">{panels.length} اتصال</span></section>
+  {!encryptionReady&&<div className="saanei-alert">کلید رمزنگاری اطلاعات ورود تنظیم نشده است. اسکریپت به‌روزرسانی جدید دارکوب را اجرا کنید.</div>}
+  {!isPartner&&(<section className="panel saanei-add"><div className="panel-head"><div><h3>{editId?'ویرایش اتصال سنایی':'افزودن پنل سنایی'}</h3><span>اتصال از طریق API پنل و تست خودکار پیش از ذخیره</span></div><Plus size={20}/></div>
+   <form className="saanei-form" onSubmit={addPanel}>
+    <label>نام نمایشی<input required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="مثلاً سنایی ایران"/></label>
+    <label className="wide">آدرس کامل پنل<input required type="url" value={form.base_url} onChange={e=>setForm({...form,base_url:e.target.value})} placeholder="https://server.example.com:2053/secret-path"/><small>دامنه، پورت و مسیر ورود پنل را کامل وارد کنید؛ مسیر سفارشی پنل نیز پشتیبانی می‌شود.</small></label>
+    <label>نام کاربری<input required autoComplete="username" value={form.username} onChange={e=>setForm({...form,username:e.target.value})} placeholder="نام کاربری پنل"/></label>
+    <label>رمز عبور<input required={!editId} type="password" autoComplete="new-password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} placeholder={editId?"برای حفظ رمز قبلی خالی بگذارید":"رمز عبور پنل"}/></label>
+    <div className="saanei-submit"><button className="primary" type="submit" disabled={busy||!encryptionReady}>{busy?'در حال اتصال و بررسی…':editId?'تست و ذخیره تغییرات':'تست اتصال و افزودن پنل'}</button>{editId&&<button className="dk-quiet" type="button" onClick={()=>{setEditId('');setForm({name:'',base_url:'https://',username:'',password:''})}}>لغو ویرایش</button>}<span>در صورت خالی‌گذاشتن رمز، رمز قبلی حفظ می‌شود.</span></div>
+   </form>
+  </section>
+  )}
+  <section className="panel saanei-list"><div className="panel-head"><div><h3>پنل‌های متصل</h3><span>وضعیت اتصال و دسترسی به اینباندهای هر پنل</span></div><button className="dk-quiet" onClick={()=>void loadPanels()} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button></div>
+   {loading?<div className="saanei-empty">در حال دریافت فهرست پنل‌ها…</div>:panels.length===0?<div className="saanei-empty"><PanelsTopLeft size={28}/><b>هنوز پنلی متصل نشده است</b><span>اولین پنل سنایی خود را از فرم بالا اضافه کنید.</span></div>:<div className="saanei-panel-grid">{panels.map(p=><article className={'saanei-panel-card '+(selected===p.id?'selected':'')} key={p.id}><div className="saanei-panel-card-head"><span className="saanei-panel-icon"><Server size={19}/></span><span className={'saanei-status '+(p.last_status==='online'?'online':'offline')}>{p.last_status==='online'?'متصل':'بررسی نشده / قطع'}</span></div><h4>{p.name}</h4><small className="saanei-url" title={p.base_url}>{p.base_url}</small><div className="saanei-panel-meta"><span>{p.username}</span><span>{p.last_checked_at?new Date(p.last_checked_at).toLocaleString('fa-IR'):'بدون تست'}</span></div><div className="saanei-actions"><button className="primary" onClick={()=>void loadInbounds(p.id)} disabled={busy}>مشاهده اینباندها</button>{!isPartner&&<><button className="dk-quiet" onClick={()=>{setEditId(p.id);setForm({name:p.name,base_url:p.base_url,username:p.username,password:''});window.scrollTo({top:0,behavior:'smooth'})}} disabled={busy} title="ویرایش اتصال"><Pencil size={16}/></button><button className="dk-quiet" onClick={()=>void testPanel(p.id)} disabled={busy} title="تست اتصال"><Wifi size={16}/></button><button className="dk-quiet danger" onClick={()=>void removePanel(p.id)} disabled={busy} title="حذف اتصال"><Trash2 size={16}/></button></>}</div></article>)}</div>}
+  </section>
+  {selected&&<section className="panel saanei-inbounds"><div className="panel-head"><div><h3>اینباندهای پنل انتخاب‌شده</h3><span>داده زنده از API پنل سنایی · {panels.find(p=>p.id===selected)?.name||''}</span></div><div className="saanei-inbound-head-actions">{!isPartner&&<button className="primary" type="button" onClick={()=>void openInboundEditor()} disabled={clientBusy}>اینباند جدید</button>}<button className="dk-quiet" onClick={()=>void loadInbounds(selected)} disabled={busy}><RefreshCw size={16}/> دریافت مجدد</button></div></div>
+   {inboundEditor&&<form className="saanei-inbound-editor" onSubmit={saveInboundConfig}><div className="panel-head"><div><h3>{inboundEditID?'ویرایش پیکربندی اینباند':'ساخت اینباند جدید'}</h3><span>پیکربندی کامل 3X-UI به‌صورت JSON؛ پیش‌فرض یک VLESS/TCP بدون TLS است.</span></div><button className="dk-quiet" type="button" onClick={()=>setInboundEditor(false)}>بستن</button></div><textarea rows={18} spellCheck={false} value={inboundJSON} onChange={e=>setInboundJSON(e.target.value)}/><div className="saanei-submit"><button className="primary" type="submit" disabled={clientBusy}>ذخیره پیکربندی</button><small>برای TLS یا REALITY باید مقادیر گواهی و تنظیمات مخصوص سرور را در JSON وارد کنی.</small></div></form>}
+   {busy&&inbounds.length===0?<div className="saanei-empty">در حال دریافت اینباندها…</div>:inbounds.length===0?<div className="saanei-empty">اینباندی برای نمایش وجود ندارد یا دریافت آن ناموفق بوده است.</div>:<div className="saanei-inbound-list">{inbounds.map((item:any,index:number)=>{const clients=Array.isArray(item.clients)?item.clients:[];return <article className="saanei-inbound" key={String(item.id??index)}><div className="saanei-inbound-main"><div><b>{item.remark||('Inbound #'+item.id)}</b><span>{String(item.protocol||'—').toUpperCase()} · پورت {item.port??'—'}</span></div><span className={'saanei-status '+(item.enable?'online':'offline')}>{item.enable?'فعال':'غیرفعال'}</span>{!isPartner&&<div className="saanei-inbound-actions"><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void openInboundEditor(item)}>ویرایش JSON</button><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void saaneiInboundAction(Number(item.id),item.enable?'disable':'enable')}>{item.enable?'غیرفعال‌سازی':'فعال‌سازی'}</button><button type="button" className="dk-quiet danger" disabled={clientBusy} onClick={()=>void saaneiInboundAction(Number(item.id),'delete')}>حذف اینباند</button></div>}</div><div className="saanei-inbound-meta"><span><UserRound size={14}/> {clients.length} کاربر ثبت‌شده</span><span><ArrowDownUp size={14}/> {item.up!=null||item.down!=null?'آمار ترافیک موجود':'آمار در دسترس نیست'}</span><span><Globe2 size={14}/> {item.listen||'همه آدرس‌ها'}</span></div><form className="saanei-client-create" onSubmit={e=>void addSaaneiClient(e,Number(item.id))}><input type="email" required placeholder="ایمیل کاربر جدید" value={clientForm.email} onChange={e=>setClientForm({...clientForm,email:e.target.value})}/><input type="date" aria-label="تاریخ انقضا" value={clientForm.expiry} onChange={e=>setClientForm({...clientForm,expiry:e.target.value})}/><input type="number" min="0" step="0.1" aria-label="حجم گیگابایت" placeholder="حجم GB" value={clientForm.total_gb} onChange={e=>setClientForm({...clientForm,total_gb:e.target.value})}/><input type="number" min="0" aria-label="محدودیت دستگاه" placeholder="دستگاه" value={clientForm.limit_ip} onChange={e=>setClientForm({...clientForm,limit_ip:e.target.value})}/><button className="primary" type="submit" disabled={clientBusy}>افزودن کاربر</button></form>
+ {clients.length>0&&<div className="saanei-client-manage">{clients.map((client:any,i:number)=><div key={client.email||i}><b>{client.email||'کاربر '+(i+1)}</b><span>{client.enable?'فعال':'غیرفعال'}</span><div><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void saaneiClientAction(client.email,client.enable?'disable':'enable')}>{client.enable?'غیرفعال‌سازی':'فعال‌سازی'}</button><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void editSaaneiClientLimits(client)}>ویرایش محدودیت</button><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void saaneiClientAction(client.email,'renew')}>تمدید ۳۰ روزه</button><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void copySaaneiClientLinks(client.email)}>کپی لینک</button><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void showSaaneiClientTraffic(client.email)}>ترافیک</button><button type="button" className="dk-quiet" disabled={clientBusy} onClick={()=>void resetSaaneiClientTraffic(client.email)}>ریست ترافیک</button><button type="button" className="dk-quiet danger" disabled={clientBusy} onClick={()=>void saaneiClientAction(client.email,'delete')}>حذف</button></div></div>)}</div>}</article>})}</div>}
+  </section>}
+  {message&&<div className="saanei-message" role="status">{message}</div>}
+ </div>
+}
+
 export default function App() {
  const [mobileOpen,setMobileOpen]=useState(false)
  const [language,setLanguage]=useState<'fa'|'en'>(()=>localStorage.getItem('darkoob-language')==='en'?'en':'fa')
@@ -274,14 +388,17 @@ export default function App() {
  const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
- const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
- const enLabels=['Dashboard','Users','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
+ const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['partners','مدیریت همکاران',UserRound],['partner','ورود همکار',UserRound],['saanei','پنل سنایی',PanelsTopLeft],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const enLabels=['Dashboard','Users','Partners','Partner portal','Saanei panels','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
  const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
  function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
  function PageContent(){
   switch(active){
    case 'users':return <><div className="dk-page-title"><div><span>ACCESS CONTROL / ۰۸</span><h2>مدیریت کاربران</h2><p>ایجاد حساب، تخصیص نقش و لغو دسترسی‌ها</p></div></div><UsersPanel/></>
+   case 'partner':return <><div className="dk-page-title"><div><span>PARTNER WORKSPACE / ۱۰</span><h2>پنل همکاری</h2><p>ورود و مدیریت منابع اختصاص‌یافته به حساب همکاری</p></div></div><PartnerPortal go={go}/></>
+   case 'partners':return <><div className="dk-page-title"><div><span>PARTNER PORTAL / ۰۹</span><h2>مدیریت همکاران</h2><p>ساخت حساب همکاری، تعیین سهمیه و تخصیص سرور، تانل و پنل سنایی</p></div></div><PartnersPanel/></>
+   case 'saanei':return <><div className="dk-page-title"><div><span>VPN CONTROL / ۰۲</span><h2>مدیریت پنل سنایی</h2><p>اتصال و مدیریت متمرکز پنل‌های 3X-UI و Saneei</p></div></div><SaaneiManager/></>
    case 'topology':return <><div className="dk-page-title"><div><span>NETWORK MAP / ۰۱</span><h2>نقشه شبکه</h2><p>نمای مفهومی مسیرهای ورودی و خروجی زیرساخت</p></div><button className="dk-quiet" onClick={()=>go('servers')}>مدیریت گره‌ها <ChevronLeft size={16}/></button></div><NetworkTopology onAdd={()=>go('servers')}/></>
    case 'servers':return <><div className="dk-page-title"><div><span>INFRASTRUCTURE / ۰۲</span><h2>سرورها</h2><p>ثبت گره‌ها، اتصال Agent و مشاهده سلامت منابع</p></div></div><section className="dk-surface"><NodeInventory/></section></>
    case 'tunnels':return <><div className="dk-page-title"><div><span>CONNECTIVITY / ۰۳</span><h2>تانل‌ها</h2><p>مدیریت پیش‌نویس‌ها و پیکربندی ارتباط بین گره‌ها</p></div></div><TunnelManager/></>

@@ -1,12 +1,14 @@
 # Darkoob Panel — implementation status
 
-This document reflects the code currently present on `main`. It distinguishes implemented control-plane behavior from protocol engines and operational capabilities that are still pending. A successful CI run is not proof of a live two-server deployment.
+This document reflects the code on feature/saanei-multi-panel; it is not deployed to production until the pull request is merged and installed. It distinguishes implemented control-plane behavior from protocol engines and operational capabilities that are still pending. A successful CI run is not proof of a live two-server deployment.
 
 ## Implemented foundation
 
 - Dark Persian RTL dashboard with authenticated owner/admin/operator/viewer roles.
 - PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
 - Product display-name setting and signed feature entitlements.
+- Partner/reseller foundation: dedicated partner role and login, partner profiles with enable/disable, password reset, credit balance and node/tunnel quotas; explicit per-partner grants for nodes, tunnels and Saanei panels; partner tunnel creation/pairing/edit/removal and GRE route operations are restricted to assigned nodes and owned tunnels; partner metrics are scoped to assigned nodes.
+- Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), CSRF-aware session login, connection checks, inbound create/edit/enable/disable/delete, client create/edit/enable/disable/renew/delete, per-client traffic view/reset, and subscription-link retrieval. Inbound advanced settings are edited through a validated JSON editor; protocol-specific TLS/REALITY configuration still requires correct panel-specific values.
 - Owner-only user administration, session revocation, node disable and credential revocation.
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
 - Tunnel endpoint pairing with explicit Iran-side and outside-side node records.
@@ -33,6 +35,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## Not yet implemented
 
+- Saanei compatibility across older/custom 3X-UI forks, 2FA login, client traffic history aggregation, automatic per-panel usage synchronization, and inbound/client CRUD acceptance tests against real panels. Client API mutations target the current /panel/api/clients/* endpoints; older forks may require a compatibility adapter.
 - FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
 - TCP Forward firewall automation, port ranges, UDP forwarding, original client-IP preservation, and automated health checks for the destination application.
 - GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
@@ -40,7 +43,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Windows/macOS Agents and installers.
 - Latency, jitter, packet-loss, MTU and throughput diagnostics beyond bounded ICMP reachability checks.
 - Automatic panel-side reconciliation of a WireGuard tunnel whose startup recovery fails; the Agent currently logs a recovery warning and needs operator inspection.
-- Full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
+- Partner customer/client billing ledger, partner-specific price lists and commission accounting, full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
 - Production license issuer, renewal/revocation service, offline grace policy, and customer portal.
 
 ## Operational release gates
@@ -56,7 +59,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## API surface
 
-The current API includes authenticated endpoints for summary, metrics/history, settings, nodes, enrollment, events, tunnel drafts, tunnel pairing, explicit GRE routes, licensing, and Agent command polling/acknowledgement. Consult `internal/api/server.go` for the authoritative route registration.
+The current API includes authenticated endpoints for summary, metrics/history, settings, nodes, enrollment, events, tunnel drafts, tunnel pairing, explicit GRE routes, licensing, Saanei panel connection CRUD/test, inbound and client lifecycle operations, subscription-link retrieval, and Agent command polling/acknowledgement. Consult `internal/api/server.go` for the authoritative route registration.
 
 ## Safety rules
 

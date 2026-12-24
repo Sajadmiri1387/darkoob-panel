@@ -178,6 +178,32 @@ CREATE TABLE IF NOT EXISTS panel_license (
 );
 INSERT INTO panel_license(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTHING;
 CREATE TABLE IF NOT EXISTS panel_settings (singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK(singleton=true),product_name TEXT NOT NULL DEFAULT 'پنل دارکوب',updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS saanei_panels (id UUID PRIMARY KEY DEFAULT gen_random_uuid(),name TEXT NOT NULL,base_url TEXT NOT NULL,username TEXT NOT NULL,password_ciphertext BYTEA NOT NULL,last_status TEXT NOT NULL DEFAULT 'unknown' CHECK(last_status IN ('unknown','online','offline')),last_checked_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS idx_saanei_panels_name ON saanei_panels(name);
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','admin','operator','viewer','partner'));
+CREATE TABLE IF NOT EXISTS partner_profiles (
+ user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ display_name TEXT NOT NULL,
+ enabled BOOLEAN NOT NULL DEFAULT true,
+ max_nodes INTEGER NOT NULL DEFAULT 0 CHECK(max_nodes>=0),
+ max_tunnels INTEGER NOT NULL DEFAULT 0 CHECK(max_tunnels>=0),
+ credit_balance NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK(credit_balance>=0),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS partner_resource_access (
+ id BIGSERIAL PRIMARY KEY,
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ resource_type TEXT NOT NULL CHECK(resource_type IN ('node','tunnel','saanei_panel')),
+ resource_id TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(partner_user_id,resource_type,resource_id)
+);
+CREATE INDEX IF NOT EXISTS idx_partner_resource_access_lookup ON partner_resource_access(partner_user_id,resource_type);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_saanei_panel_exclusive ON partner_resource_access(resource_id) WHERE resource_type='saanei_panel';
+ALTER TABLE tunnels ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {

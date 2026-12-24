@@ -24,10 +24,10 @@ type Node struct {
  PublicAddress string `json:"public_address"`
  AgentVersion string `json:"agent_version"`
 }
-type Server struct { db *sql.DB; token, corsOrigin string; secureCookie bool }
+type Server struct { db *sql.DB; token, corsOrigin string; secureCookie bool; saaneiKey []byte }
 
 func New(db *sql.DB, token, corsOrigin string) http.Handler {
- s:=&Server{db:db,token:token,corsOrigin:corsOrigin,secureCookie:strings.EqualFold(strings.TrimSpace(os.Getenv("COOKIE_SECURE")),"true")}
+ s:=&Server{db:db,token:token,corsOrigin:corsOrigin,secureCookie:strings.EqualFold(strings.TrimSpace(os.Getenv("COOKIE_SECURE")),"true"),saaneiKey:decodeSaaneiKey(os.Getenv("PANEL_ENCRYPTION_KEY"))}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",s.health)
  mux.HandleFunc("POST /api/v1/auth/login",s.login)
@@ -37,9 +37,38 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("POST /api/v1/users",s.createUser)
  mux.HandleFunc("PATCH /api/v1/users/{id}",s.updateUser)
  mux.HandleFunc("DELETE /api/v1/users/{id}",s.deleteUser)
+ mux.HandleFunc("GET /api/v1/partners",s.listPartners)
+ mux.HandleFunc("POST /api/v1/partners",s.createPartner)
+ mux.HandleFunc("PATCH /api/v1/partners/{id}",s.updatePartner)
+ mux.HandleFunc("DELETE /api/v1/partners/{id}",s.deletePartner)
+ mux.HandleFunc("GET /api/v1/partners/{id}/resources",s.getPartnerResources)
+ mux.HandleFunc("PUT /api/v1/partners/{id}/resources",s.setPartnerResources)
+ mux.HandleFunc("GET /api/v1/partner/me",s.partnerMe)
+ mux.HandleFunc("GET /api/v1/partner/resources",s.partnerResources)
  mux.HandleFunc("GET /api/v1/plan",s.getPlan)
  mux.HandleFunc("GET /api/v1/settings",s.getSettings)
  mux.HandleFunc("PUT /api/v1/settings",s.updateSettings)
+ mux.HandleFunc("GET /api/v1/saanei/panels",s.listSaaneiPanels)
+ mux.HandleFunc("POST /api/v1/saanei/panels",s.createSaaneiPanel)
+ mux.HandleFunc("PATCH /api/v1/saanei/panels/{id}",s.updateSaaneiPanel)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/test",s.testSaaneiPanel)
+ mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds",s.listSaaneiInbounds)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds",s.addSaaneiInbound)
+ mux.HandleFunc("PATCH /api/v1/saanei/panels/{id}/inbounds/{inboundID}",s.updateSaaneiInbound)
+ mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds/{inboundID}/config",s.getSaaneiInboundConfig)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/enable",s.enableSaaneiInbound)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/disable",s.disableSaaneiInbound)
+ mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}/inbounds/{inboundID}",s.deleteSaaneiInbound)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/clients",s.addSaaneiClient)
+ mux.HandleFunc("PATCH /api/v1/saanei/panels/{id}/clients/{email}",s.updateSaaneiClient)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/clients/{email}/renew",s.renewSaaneiClient)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/clients/{email}/enable",s.enableSaaneiClient)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/clients/{email}/disable",s.disableSaaneiClient)
+ mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}/clients/{email}",s.deleteSaaneiClient)
+ mux.HandleFunc("GET /api/v1/saanei/panels/{id}/clients/{email}/links",s.getSaaneiClientLinks)
+ mux.HandleFunc("GET /api/v1/saanei/panels/{id}/clients/{email}/traffic",s.getSaaneiClientTraffic)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/clients/{email}/reset-traffic",s.resetSaaneiClientTraffic)
+ mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}",s.deleteSaaneiPanel)
  mux.HandleFunc("POST /api/v1/license/activate",s.activateLicense)
  mux.HandleFunc("GET /api/v1/nodes",s.listNodes)
  mux.HandleFunc("GET /api/v1/nodes/{id}",s.getNodeDetails)
@@ -74,7 +103,8 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at,COALESCE(host(public_address),''),COALESCE(agent_version,'') FROM nodes WHERE status<>'disabled' ORDER BY name`)
+ partnerID:=any(nil);if u,ok:=s.partnerSession(r);ok{partnerID=u.ID}
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at,COALESCE(host(public_address),''),COALESCE(agent_version,'') FROM nodes WHERE status<>'disabled' AND ($1::text IS NULL OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1::uuid AND a.resource_type='node' AND a.resource_id=nodes.id)) ORDER BY name`,partnerID)
  if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"});return}; defer rows.Close()
  items:=make([]Node,0)
  for rows.Next(){var n Node;var seen sql.NullTime;if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen,&n.PublicAddress,&n.AgentVersion);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return};if seen.Valid{n.LastSeenAt=seen.Time};items=append(items,n)}
@@ -149,5 +179,5 @@ func (s *Server) authorizedRead(r *http.Request)bool {
 func randomToken()(string,error){b:=make([]byte,32);if _,err:=rand.Read(b);err!=nil{return "",err};return base64.RawURLEncoding.EncodeToString(b),nil}
 func hashToken(token string)string{sum:=sha256.Sum256([]byte(token));return hex.EncodeToString(sum[:])}
 func (s *Server) cors(next http.Handler)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.Header().Set("Access-Control-Allow-Origin",s.corsOrigin);w.Header().Set("Access-Control-Allow-Headers","Authorization, Content-Type")
- w.Header().Set("Access-Control-Allow-Credentials","true");w.Header().Set("Access-Control-Allow-Methods","GET, POST, PATCH, DELETE, OPTIONS");if r.Method==http.MethodOptions{w.WriteHeader(http.StatusNoContent);return};next.ServeHTTP(w,r)})}
+ w.Header().Set("Access-Control-Allow-Credentials","true");w.Header().Set("Access-Control-Allow-Methods","GET, POST, PUT, PATCH, DELETE, OPTIONS");if r.Method==http.MethodOptions{w.WriteHeader(http.StatusNoContent);return};next.ServeHTTP(w,r)})}
 func writeJSON(w http.ResponseWriter,status int,v any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_=json.NewEncoder(w).Encode(v)}

@@ -38,6 +38,12 @@ command -v go >/dev/null || fail "Go نصب نیست."
 command -v node >/dev/null || fail "Node.js نصب نیست."
 command -v npm >/dev/null || fail "npm نصب نیست."
 command -v curl >/dev/null || fail "curl نصب نیست."
+command -v openssl >/dev/null || fail "openssl نصب نیست."
+if ! grep -Eq '^PANEL_ENCRYPTION_KEY=[0-9a-fA-F]{64}
+  echo "[دارکوب] ایجاد کلید رمزنگاری اتصال پنل‌های سنایی..."
+  printf '\nPANEL_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" >> "$ENV_FILE"
+  chown root:darkoob "$ENV_FILE"; chmod 0640 "$ENV_FILE"
+fi
 
 cp -a "$BIN" "$BACKUP_BIN"
 if [[ -d "$APP/web/dist" ]]; then cp -a "$APP/web/dist" "$BACKUP_DIST"; HAD_DIST=1; fi
@@ -55,7 +61,50 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$TMP/darkoob-panel-server"
 echo "[دارکوب] ساخت داشبورد..."
 DEPLOYED=1
 cd "$APP/web"
-npm ci --no-audit --no-fund
+npm install --no-audit --no-fund
+npm run build
+[[ -s "$APP/web/dist/index.html" ]] || fail "ساخت داشبورد کامل نشد."
+
+echo "[دارکوب] جایگزینی نسخه و راه‌اندازی مجدد..."
+install -o root -g root -m 0755 "$TMP/darkoob-panel-server" "$BIN"
+systemctl restart "$SERVICE"
+healthy=0
+for _ in $(seq 1 30); do
+  if curl -fsS --max-time 3 "$HEALTH_URL" >/dev/null; then healthy=1; break; fi
+  sleep 2
+done
+[[ "$healthy" -eq 1 ]] || { journalctl -u "$SERVICE" --no-pager -n 60 >&2; fail "API پس از به‌روزرسانی سالم نشد."; }
+systemctl is-active --quiet "$SERVICE" || fail "سرویس پنل فعال نیست."
+
+DEPLOYED=0
+echo "[موفق] پنل دارکوب به‌روزرسانی شد."
+echo "نسخه کد: $(git -C "$APP" rev-parse --short HEAD)"
+echo "وضعیت سرویس: $(systemctl is-active "$SERVICE")"
+echo "بررسی سلامت: $HEALTH_URL"
+echo "تنظیمات محرمانه و دیتابیس دست‌نخورده باقی مانده‌اند."
+ "$ENV_FILE"; then
+  echo "[دارکوب] ایجاد کلید رمزنگاری اتصال پنل‌های سنایی..."
+  printf '\nPANEL_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" >> "$ENV_FILE"
+  chown root:darkoob "$ENV_FILE"; chmod 0640 "$ENV_FILE"
+fi
+
+cp -a "$BIN" "$BACKUP_BIN"
+if [[ -d "$APP/web/dist" ]]; then cp -a "$APP/web/dist" "$BACKUP_DIST"; HAD_DIST=1; fi
+
+echo "[دارکوب] دریافت آخرین کد از شاخه main..."
+git -C "$APP" fetch --depth 1 origin main
+git -C "$APP" reset --hard FETCH_HEAD
+
+echo "[دارکوب] اجرای تست‌ها و ساخت Backend..."
+cd "$APP"
+go test ./...
+go vet ./...
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$TMP/darkoob-panel-server" ./cmd/server
+
+echo "[دارکوب] ساخت داشبورد..."
+DEPLOYED=1
+cd "$APP/web"
+npm install --no-audit --no-fund
 npm run build
 [[ -s "$APP/web/dist/index.html" ]] || fail "ساخت داشبورد کامل نشد."
 

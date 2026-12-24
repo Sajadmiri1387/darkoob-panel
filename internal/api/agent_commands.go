@@ -12,8 +12,9 @@ import (
 
 // Commands are intentionally a closed, typed protocol. No shell/script command is accepted.
 func (s *Server) createNodeCommand(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedOperator(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
  nodeID:=strings.TrimSpace(r.PathValue("id"))
+ partnerUser,partnerOK:=s.partnerSession(r)
+ if !s.authorizedOperator(r) && (!partnerOK || !s.partnerHasResource(r,partnerUser.ID,"node",nodeID)) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
  var req struct { Type string `json:"type"` }
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req);err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"}); return }
  req.Type=strings.TrimSpace(req.Type)

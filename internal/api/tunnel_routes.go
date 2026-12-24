@@ -30,6 +30,7 @@ func normalizeIPv4CIDR(raw string)(string,bool){
 func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
  if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  tunnelID:=strings.TrimSpace(r.PathValue("id"))
+ if u,ok:=s.partnerSession(r);ok&&!s.partnerOwnsTunnel(r,u.ID,tunnelID)&&!s.partnerHasResource(r,u.ID,"tunnel",tunnelID){writeJSON(w,403,map[string]string{"error":"tunnel is not assigned to your account"});return}
  var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnels WHERE id=$1::uuid)`,tunnelID).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"tunnel not found"});return}
  rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,destination_cidr::text,host(peer_ip),status,COALESCE(backup_tunnel_id::text,''),COALESCE(active_tunnel_id::text,''),failover_state,primary_reachable,backup_reachable,last_check_at,created_at,updated_at,COALESCE(backup_paths,'[]'::jsonb) FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
@@ -47,9 +48,11 @@ func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
- if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ partnerUser,partnerAllowed:=s.authorizedTunnelManager(r);if !partnerAllowed{writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  enabled,featureErr:=s.featureEnabled(r,"tunnels.gre");if featureErr!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":"tunnels.gre"});return}
- tunnelID:=strings.TrimSpace(r.PathValue("id"));var q greRouteRequest
+ tunnelID:=strings.TrimSpace(r.PathValue("id"))
+ if partnerUser.ID!=""&&!s.partnerOwnsTunnel(r,partnerUser.ID,tunnelID){writeJSON(w,403,map[string]string{"error":"only your own tunnels can receive routes"});return}
+ var q greRouteRequest
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  cidr,ok:=normalizeIPv4CIDR(q.DestinationCIDR);if !ok{writeJSON(w,400,map[string]string{"error":"یک شبکه IPv4 معتبر وارد کن؛ مسیر پیش‌فرض 0.0.0.0/0 عمداً مجاز نیست."});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
@@ -63,6 +66,7 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  if len(ids)>0&&!agentVersionAtLeast(localAgentVersion,"0.8.0"){writeJSON(w,409,map[string]string{"error":"برای Failover چندمسیره، Agent سرور ایران باید به نسخه 0.8.0 یا جدیدتر به‌روزرسانی شود."});return}
  seen:=map[string]bool{tunnelID:true};backupPaths:=make([]map[string]string,0,len(ids))
  for _,id:=range ids{id=strings.TrimSpace(id);if id==""||seen[id]{writeJSON(w,400,map[string]string{"error":"تونل پشتیبان تکراری یا نامعتبر است."});return};seen[id]=true
+  if partnerUser.ID!=""&&!s.partnerOwnsTunnel(r,partnerUser.ID,id){writeJSON(w,403,map[string]string{"error":"backup tunnel is not owned by your partner account"});return}
   var be,bs,bl string;var raw []byte;var blo,bro bool
   err=tx.QueryRowContext(r.Context(),`SELECT bt.engine,bt.status,bl.node_id,bt.config,bln.status='online' AND bln.last_seen_at>now()-interval '90 seconds',brn.status='online' AND brn.last_seen_at>now()-interval '90 seconds' FROM tunnels bt JOIN tunnel_endpoints bl ON bl.tunnel_id=bt.id AND bl.side='local' JOIN nodes bln ON bln.id=bl.node_id JOIN tunnel_endpoints br ON br.tunnel_id=bt.id AND br.side='remote' JOIN nodes brn ON brn.id=br.node_id WHERE bt.id=$1::uuid FOR UPDATE OF bt`,id).Scan(&be,&bs,&bl,&raw,&blo,&bro)
   if err!=nil||be!="gre"||bs!="active"||bl!=localNode||!blo||!bro{writeJSON(w,409,map[string]string{"error":"هر تونل پشتیبان باید GRE فعال از همان سرور ایران باشد و هر دو Agent آن آنلاین باشند."});return}
@@ -83,13 +87,14 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) deleteTunnelRoute(w http.ResponseWriter,r *http.Request){
- if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ partnerUser,partnerAllowed:=s.authorizedTunnelManager(r);if !partnerAllowed{writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  routeID:=strings.TrimSpace(r.PathValue("id"))
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var tunnelID,nodeID,cidr,peer,status string
  err=tx.QueryRowContext(r.Context(),`SELECT tunnel_id::text,node_id,destination_cidr::text,host(peer_ip),status FROM tunnel_routes WHERE id=$1::uuid FOR UPDATE`,routeID).Scan(&tunnelID,&nodeID,&cidr,&peer,&status)
  if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"route not found"});return}
  if err!=nil{writeJSON(w,400,map[string]string{"error":"invalid route id"});return}
+ if partnerUser.ID!=""&&!s.partnerOwnsTunnel(r,partnerUser.ID,tunnelID){writeJSON(w,403,map[string]string{"error":"route does not belong to your tunnel"});return}
  if status=="removing"{writeJSON(w,409,map[string]string{"error":"route removal is already in progress"});return}
  var online bool
  if err=tx.QueryRowContext(r.Context(),`SELECT status='online' AND last_seen_at>now()-interval '90 seconds' FROM nodes WHERE id=$1`,nodeID).Scan(&online);err!=nil||!online{writeJSON(w,409,map[string]string{"error":"Agent این سرور آنلاین نیست؛ Route حذف نشد."});return}
