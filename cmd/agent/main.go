@@ -155,12 +155,12 @@ func verifyGRE(p map[string]any)error{
 }
 func rollbackGRE(p map[string]any)error{
  iface:=stringField(p,"interface");if !greIfName.MatchString(iface){return fmt.Errorf("invalid GRE interface name")}
- err:=runIP("link","delete",iface)
- if err!=nil{
-  // Deleting an already absent interface is an idempotent successful rollback.
-  out,e:=exec.Command("ip","link","show","dev",iface).CombinedOutput()
-  if e!=nil && strings.Contains(strings.ToLower(string(out)),"does not exist"){return nil}
-  return err
+ ip,err:=exec.LookPath("ip");if err!=nil{return fmt.Errorf("iproute2 is not installed")}
+ out,showErr:=exec.Command(ip,"link","show","dev",iface).CombinedOutput()
+ if showErr!=nil{
+  msg:=strings.ToLower(string(out))
+  if strings.Contains(msg,"does not exist")||strings.Contains(msg,"cannot find device"){return nil}
+  return fmt.Errorf("could not inspect GRE interface: %s",strings.TrimSpace(string(out)))
  }
- return nil
+ return runIP("link","delete",iface)
 }
