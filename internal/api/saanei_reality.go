@@ -34,13 +34,14 @@ func buildRealityInboundPayload(q realityInboundInput,privateKey,shortID string)
  settings,_:=json.Marshal(map[string]any{"clients":[]any{},"decryption":"none","encryption":"none"})
  stream,_:=json.Marshal(map[string]any{"network":"tcp","security":"reality","realitySettings":map[string]any{"show":false,"dest":q.Dest,"xver":0,"serverNames":[]string{q.ServerName},"privateKey":privateKey,"shortIds":[]string{shortID},"fingerprint":"chrome","spiderX":"/"}})
  sniffing,_:=json.Marshal(map[string]any{"enabled":true,"destOverride":[]string{"http","tls","quic"},"metadataOnly":false,"routeOnly":false})
- return map[string]any{"remark":q.Remark,"enable":true,"port":q.Port,"protocol":"vless","settings":string(settings),"streamSettings":string(stream),"sniffing":string(sniffing)},nil
+ return map[string]any{"remark":q.Remark,"enable":true,"listen":"","port":q.Port,"protocol":"vless","expiryTime":int64(0),"total":int64(0),"settings":string(settings),"streamSettings":string(stream),"sniffing":string(sniffing)},nil
 }
 
 func (s *Server) createSaaneiRealityInbound(w http.ResponseWriter,r *http.Request){
  if !s.authorizedOperator(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"operator role required"});return}
  var q realityInboundInput
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
+ if _,err:=buildRealityInboundPayload(q,"validation-key","0123456789abcdef");err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":err.Error()});return}
  panelID:=r.PathValue("id")
  base,client,csrf,err:=s.saaneiPanelSession(r,panelID);if err!=nil{writeJSON(w,http.StatusForbidden,map[string]string{"error":err.Error()});return}
  ctx,cancel:=context.WithTimeout(r.Context(),30*time.Second);defer cancel()
