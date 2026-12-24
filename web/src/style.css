@@ -1401,3 +1401,22 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .saanei-client-chips span,.saanei-client-chips small{padding:4px 8px;border-radius:7px;background:rgba(255,255,255,.035);border:1px solid var(--line);color:var(--muted);font-size:10px}
 .saanei-message{padding:12px 14px;border:1px solid var(--line-strong);border-radius:11px;background:var(--surface-2);color:var(--accent-soft);font-size:12px;line-height:1.8;overflow-wrap:anywhere}
 @media(max-width:650px){.saanei-intro{align-items:flex-start;flex-wrap:wrap}.saanei-count{margin-inline-start:auto}.saanei-form{grid-template-columns:1fr}.saanei-form label.wide{grid-column:auto}.saanei-submit{grid-column:auto;align-items:stretch;flex-direction:column}.saanei-submit .primary{width:100%}.saanei-inbound-main{align-items:flex-start}.saanei-panel-meta{flex-direction:column}}
+
+/* Partner workspace */
+.partner-manager{display:grid;gap:18px}
+.partner-create{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;align-items:end;margin-top:18px}
+.partner-create label,.partner-multi{display:grid;gap:7px;color:var(--muted);font-size:11px}
+.partner-create input,.partner-multi select{width:100%;min-width:0;min-height:42px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2);color:var(--text);outline:none}
+.partner-create input:focus,.partner-multi select:focus{border-color:var(--blue)}
+.partner-create button{min-height:42px}
+.partner-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line)}
+.partner-row>div:first-child{display:flex;align-items:center;gap:9px;min-width:190px}
+.partner-row>div:first-child small{display:block;color:var(--muted);font-size:10px}
+.partner-row>span{color:var(--muted);font-size:10px;margin-inline-start:auto}
+.partner-row>b{font-size:11px}
+.partner-assign-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+.partner-multi select{min-height:150px}
+.partner-multi small{color:var(--muted-2);font-size:9px}
+.partner-row .danger{display:grid;place-items:center;width:36px;height:36px;border:1px solid rgba(240,141,145,.25);border-radius:9px;background:rgba(240,141,145,.08);color:var(--red);cursor:pointer}
+@media(max-width:900px){.partner-create{grid-template-columns:repeat(2,minmax(0,1fr))}.partner-assign-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.partner-create{grid-template-columns:1fr}.partner-row{align-items:flex-start}.partner-row>span{margin-inline-start:0;width:100%}}
