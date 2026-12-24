@@ -73,3 +73,15 @@ func TestManagedXrayPolicyAbsentAfterRemoval(t *testing.T) {
  if err=managedXrayPolicyAbsent(removed,"in-443",0xD001);err!=nil{t.Fatalf("expected managed policy to be absent: %v",err)}
  if err=managedXrayPolicyAbsent(applied,"in-443",0xD001);err==nil{t.Fatal("managed policy should not be reported absent while still present")}
 }
+
+func TestManagedXrayRuntimeVerificationAllowsPanelDefaults(t *testing.T) {
+ applied,err:=addManagedXrayInboundPolicy(samplePolicyXrayConfig(),"in-443",0xD001)
+ if err!=nil{t.Fatal(err)}
+ var config map[string]any
+ if err=json.Unmarshal(applied,&config);err!=nil{t.Fatal(err)}
+ outbounds:=config["outbounds"].([]any)
+ managed:=outbounds[len(outbounds)-1].(map[string]any)
+ managed["runtimeDefault"]="added-by-xray"
+ runtime,err:=json.Marshal(config);if err!=nil{t.Fatal(err)}
+ if err=hasManagedXrayInboundPolicy(runtime,"in-443",0xD001);err!=nil{t.Fatalf("runtime defaults should not invalidate the managed mark: %v",err)}
+}
