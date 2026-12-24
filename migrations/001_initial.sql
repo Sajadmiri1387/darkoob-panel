@@ -171,6 +171,7 @@ CREATE TABLE IF NOT EXISTS saanei_panels (
 );
 CREATE INDEX IF NOT EXISTS idx_saanei_panels_name ON saanei_panels(name);
 ALTER TABLE saanei_panels ADD COLUMN IF NOT EXISTS auth_mode TEXT NOT NULL DEFAULT 'password';
+ALTER TABLE saanei_panels ADD COLUMN IF NOT EXISTS node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL;
 ALTER TABLE saanei_panels DROP CONSTRAINT IF EXISTS saanei_panels_auth_mode_check;
 ALTER TABLE saanei_panels ADD CONSTRAINT saanei_panels_auth_mode_check CHECK(auth_mode IN ('password','api_token'));
 
