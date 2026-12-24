@@ -1330,7 +1330,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 /* GRE route management */
 .tunnel-routes{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 4px;padding:14px;border:1px solid var(--line);border-radius:13px;background:rgba(89,210,198,.035)}
 .tunnel-routes>b{font-size:13px;color:var(--accent-soft)}
-.route-create-form{display:grid;grid-template-columns:minmax(180px,1fr) auto;gap:10px;align-items:end}
+.route-create-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;align-items:end}
 .route-create-form label{display:grid;gap:6px;color:var(--muted);font-size:12px}
 .route-create-form input{width:100%;min-width:0;min-height:40px;padding:8px 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface-2);color:var(--text);font:inherit}
 .route-create-form button{min-height:40px;white-space:nowrap}
