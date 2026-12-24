@@ -25,12 +25,12 @@ func (s *Server) saaneiPanelSession(r *http.Request,id string)(string,*http.Clie
  if user.Role!="owner"&&user.Role!="admin"&&user.Role!="operator"&&!(user.Role=="partner"&&s.partnerHasResource(r,user.ID,"saanei_panel",id)){
   return "",nil,"",errors.New("panel is not assigned to this account")
  }
- var base,username string;var cipher []byte
- if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&cipher);err!=nil{return "",nil,"",errors.New("panel not found")}
+ var base,username,authMode string;var cipher []byte
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext,auth_mode FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&cipher,&authMode);err!=nil{return "",nil,"",errors.New("panel not found")}
  password,err:=s.decryptSaaneiSecret(cipher);if err!=nil{return "",nil,"",errors.New("could not decrypt saved panel credentials")}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
- client,csrf,err:=saaneiLogin(ctx,base,username,password)
- if err!=nil{return "",nil,"",err}
+ var client *http.Client;var csrf string
+ if authMode=="api_token"{client=newSaaneiHTTPClientWithBearer(password)}else{client,csrf,err=saaneiLogin(ctx,base,username,password);if err!=nil{return "",nil,"",err}}
  return base,client,csrf,nil
 }
 
