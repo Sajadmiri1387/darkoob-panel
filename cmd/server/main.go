@@ -280,6 +280,10 @@ CREATE TABLE IF NOT EXISTS cloudflare_connections (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  UNIQUE(zone_id,domain,record_type)
 );
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS quota_gb NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK(quota_gb>=0);
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS used_gb NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK(used_gb>=0);
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS user_quota INTEGER NOT NULL DEFAULT 0 CHECK(user_quota>=0);
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS used_users INTEGER NOT NULL DEFAULT 0 CHECK(used_users>=0);
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {
