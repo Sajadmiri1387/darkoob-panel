@@ -181,11 +181,11 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  rows,err:=tx.QueryContext(ctx,`UPDATE node_commands SET status='expired',completed_at=now(),lease_token_hash=NULL
  WHERE status IN ('queued','leased') AND expires_at<=now()
- RETURNING command_type,payload`)
+ RETURNING node_id,command_type,payload`)
  if err!=nil{return err}
- type expired struct{kind string;payload []byte}
+ type expired struct{nodeID string;kind string;payload []byte}
  all:=make([]expired,0)
- for rows.Next(){var e expired;if err=rows.Scan(&e.kind,&e.payload);err!=nil{rows.Close();return err};all=append(all,e)}
+ for rows.Next(){var e expired;if err=rows.Scan(&e.nodeID,&e.kind,&e.payload);err!=nil{rows.Close();return err};all=append(all,e)}
  if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
  rollback:=map[string]string{}
  degraded:=map[string]bool{}
@@ -198,7 +198,17 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
   if e.kind=="wireguard_prepare"||e.kind=="wireguard_apply"||e.kind=="wireguard_verify"{wireguardRollback[p.TunnelID]=p.Interface}
   if e.kind=="wireguard_rollback"{wireguardDegraded[p.TunnelID]=true}
-  if e.kind=="tcp_forward_apply" {if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='failed',updated_at=now() WHERE id=$1::uuid AND status='applying'`,p.TunnelID);err!=nil{return err}}
+  if e.kind=="tcp_forward_apply" {
+   var meta struct{ForwardID string `json:"forward_id"`}
+   _=json.Unmarshal(e.payload,&meta)
+   res,updateErr:=tx.ExecContext(ctx,`UPDATE tunnels SET status='removing',updated_at=now() WHERE id=$1::uuid AND status='applying'`,p.TunnelID)
+   if updateErr!=nil{return updateErr}
+   affected,_:=res.RowsAffected()
+   if affected>0 {
+    rollbackPayload,_:=json.Marshal(map[string]string{"tunnel_id":p.TunnelID,"forward_id":meta.ForwardID})
+    if _,err=tx.ExecContext(ctx,`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'tcp_forward_rollback',$2::jsonb,'queued',now()+interval '3 minutes')`,e.nodeID,string(rollbackPayload));err!=nil{return err}
+   }
+  }
   if e.kind=="tcp_forward_rollback" {if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='removing'`,p.TunnelID);err!=nil{return err}}
   if e.kind=="gre_route_failover_check"{
    var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
