@@ -7,6 +7,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Dark Persian RTL dashboard with authenticated owner/admin/operator/viewer roles.
 - PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
 - Product display-name setting and signed feature entitlements.
+- Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), connection checks, current CSRF-aware session login, and live inbound/client-list visibility across independent panels.
 - Owner-only user administration, session revocation, node disable and credential revocation.
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
 - Tunnel endpoint pairing with explicit Iran-side and outside-side node records.
@@ -33,6 +34,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## Not yet implemented
 
+- Saanei write operations: create/edit/delete inbounds, create/edit/disable/renew/delete clients, subscription-link management, and cross-panel usage aggregation. The current Saanei integration is connection management and read-only inbound/client visibility only.
 - FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
 - TCP Forward firewall automation, port ranges, UDP forwarding, original client-IP preservation, and automated health checks for the destination application.
 - GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
@@ -56,7 +58,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## API surface
 
-The current API includes authenticated endpoints for summary, metrics/history, settings, nodes, enrollment, events, tunnel drafts, tunnel pairing, explicit GRE routes, licensing, and Agent command polling/acknowledgement. Consult `internal/api/server.go` for the authoritative route registration.
+The current API includes authenticated endpoints for summary, metrics/history, settings, nodes, enrollment, events, tunnel drafts, tunnel pairing, explicit GRE routes, licensing, Saanei panel connection CRUD/test and inbound listing, and Agent command polling/acknowledgement. Consult `internal/api/server.go` for the authoritative route registration.
 
 ## Safety rules
 
