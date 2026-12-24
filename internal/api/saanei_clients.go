@@ -119,6 +119,7 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
 
 func (s *Server) deleteSaaneiClient(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id");email:=strings.TrimSpace(r.PathValue("email"))
+ if !validSaaneiClientEmail(email){writeJSON(w,400,map[string]string{"error":"valid client email is required"});return}
  base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/clients/del/"+url.PathEscape(email),csrf,nil,"")
