@@ -74,9 +74,9 @@ func (s *Server) deletePartner(w http.ResponseWriter,r *http.Request) {
  id:=r.PathValue("id")
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var exists bool
- if err=tx.QueryRowContext(r.Context(),\`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)\`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
- if _,err=tx.ExecContext(r.Context(),\`UPDATE admin_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL\`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not revoke partner sessions"});return}
- if _,err=tx.ExecContext(r.Context(),\`DELETE FROM users WHERE id=$1 AND role='partner'\`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not delete partner"});return}
+ if err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
+ if _,err=tx.ExecContext(r.Context(),`UPDATE admin_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not revoke partner sessions"});return}
+ if _,err=tx.ExecContext(r.Context(),`DELETE FROM users WHERE id=$1 AND role='partner'`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not delete partner"});return}
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit partner deletion"});return}
  w.WriteHeader(http.StatusNoContent)
 }
