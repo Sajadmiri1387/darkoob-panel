@@ -119,6 +119,10 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   if err:=applyGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_installed"}
  case "gre_route_remove":
   if err:=removeGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_removed"}
+ case "inbound_policy_route_apply":
+  if err:=applyInboundPolicyRoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="inbound_policy_route_installed"}
+ case "inbound_policy_route_remove":
+  if err:=removeInboundPolicyRoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="inbound_policy_route_removed"}
  case "gre_route_failover_check":
   failoverResult,err:=checkGRERouteFailover(cmd.Payload);if err!=nil{status="failed";result["error"]=err.Error()}else{for k,v:=range failoverResult{result[k]=v}}
  case "wireguard_prepare":
