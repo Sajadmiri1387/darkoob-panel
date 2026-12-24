@@ -114,13 +114,25 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
  if commandType=="gre_route_failover_check" {
   var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(payload,&routeMeta)
   if routeMeta.RouteID!="" {
-   if req.Status=="failed" {
-    if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET failover_state='degraded',primary_reachable=NULL,backup_reachable=NULL,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not record GRE failover check failure"});return}
-   } else {
-    var result struct{ActiveTunnelID string `json:"active_tunnel_id"`;State string `json:"failover_state"`;PrimaryReachable bool `json:"primary_reachable"`;BackupReachable bool `json:"backup_reachable"`}
-    if json.Unmarshal(req.Result,&result)!=nil{writeJSON(w,400,map[string]string{"error":"invalid GRE failover result"});return}
-    if result.State!="primary"&&result.State!="backup"&&result.State!="both_down"{result.State="degraded"}
-    if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET active_tunnel_id=NULLIF($2,'')::uuid,failover_state=$3,primary_reachable=$4,backup_reachable=$5,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID,result.ActiveTunnelID,result.State,result.PrimaryReachable,result.BackupReachable);e!=nil{writeJSON(w,500,map[string]string{"error":"could not save GRE failover state"});return}
+   var previousState string
+   stateErr:=tx.QueryRowContext(r.Context(),`SELECT failover_state FROM tunnel_routes WHERE id=$1::uuid AND status='active' FOR UPDATE`,routeMeta.RouteID).Scan(&previousState)
+   if stateErr!=nil&&stateErr!=sql.ErrNoRows{writeJSON(w,500,map[string]string{"error":"could not inspect GRE failover state"});return}
+   if stateErr==nil {
+    nextState:="degraded"
+    if req.Status=="failed" {
+     if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET failover_state='degraded',primary_reachable=NULL,backup_reachable=NULL,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not record GRE failover check failure"});return}
+    } else {
+     var result struct{ActiveTunnelID string `json:"active_tunnel_id"`;State string `json:"failover_state"`;PrimaryReachable bool `json:"primary_reachable"`;BackupReachable bool `json:"backup_reachable"`}
+     if json.Unmarshal(req.Result,&result)!=nil||(result.State!="primary"&&result.State!="backup"&&result.State!="both_down")||strings.TrimSpace(result.ActiveTunnelID)==""{writeJSON(w,400,map[string]string{"error":"invalid GRE failover result"});return}
+     nextState=result.State
+     res,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET active_tunnel_id=$2::uuid,failover_state=$3,primary_reachable=$4,backup_reachable=$5,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active' AND (($3='primary' AND tunnel_id=$2::uuid) OR ($3='backup' AND backup_tunnel_id=$2::uuid) OR ($3='both_down' AND (tunnel_id=$2::uuid OR backup_tunnel_id=$2::uuid)))`,routeMeta.RouteID,result.ActiveTunnelID,result.State,result.PrimaryReachable,result.BackupReachable)
+     if e!=nil{writeJSON(w,500,map[string]string{"error":"could not save GRE failover state"});return}
+     affected,_:=res.RowsAffected();if affected==0{writeJSON(w,409,map[string]string{"error":"Agent reported an invalid active GRE tunnel for this route"});return}
+    }
+    if previousState!=nextState {
+     severity:="info";if nextState=="backup"||nextState=="both_down"||nextState=="degraded"{severity="warning"}
+     _,_=tx.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES($1,'tunnel.route_failover_state_changed',$2,jsonb_build_object('route_id',$3,'from',$4,'to',$5))`,severity,nodeID,routeMeta.RouteID,previousState,nextState)
+    }
    }
   }
  }
