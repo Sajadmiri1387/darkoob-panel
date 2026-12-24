@@ -24,6 +24,7 @@ type saaneiPanel struct {
 	Name string `json:"name"`
 	BaseURL string `json:"base_url"`
 	Username string `json:"username"`
+ AuthMode string `json:"auth_mode"`
 	LastStatus string `json:"last_status"`
 	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
@@ -91,6 +92,19 @@ func saaneiRequest(ctx context.Context, client *http.Client, method, endpoint, c
 	return client.Do(req)
 }
 
+
+type saaneiBearerTransport struct { token string; base http.RoundTripper }
+func (t saaneiBearerTransport) RoundTrip(req *http.Request)(*http.Response,error){
+ clone:=req.Clone(req.Context());clone.Header.Set("Authorization","Bearer "+t.token)
+ base:=t.base;if base==nil{base=http.DefaultTransport}
+ return base.RoundTrip(clone)
+}
+func newSaaneiHTTPClientWithBearer(token string)*http.Client{
+ client:=newSaaneiHTTPClient()
+ if strings.TrimSpace(token)!=""{client.Transport=saaneiBearerTransport{token:strings.TrimSpace(token),base:http.DefaultTransport}}
+ return client
+}
+
 func saaneiLogin(ctx context.Context, baseURL, username, password string) (*http.Client,string,error) {
  client:=newSaaneiHTTPClient()
  csrfToken:=""
@@ -125,6 +139,22 @@ func saaneiLoginAndList(ctx context.Context, baseURL, username, password string)
  var envelope saaneiEnvelope
  if err=json.Unmarshal(body,&envelope);err!=nil{return nil,errors.New("panel returned an unrecognized response; check the panel URL and API compatibility")}
  if !envelope.Success{return nil,errors.New("panel authentication succeeded but inbound API returned an error")}
+ if len(envelope.Obj)==0||!json.Valid(envelope.Obj){return nil,errors.New("panel returned an invalid inbound list")}
+ return envelope.Obj,nil
+}
+
+
+func saaneiLoginAndListWithMode(ctx context.Context,baseURL,username,secret,authMode string)(json.RawMessage,error){
+ if authMode!="api_token"{if authMode!=""&&authMode!="password"{return nil,errors.New("unsupported panel authentication mode")};return saaneiLoginAndList(ctx,baseURL,username,secret)}
+ client:=newSaaneiHTTPClientWithBearer(secret)
+ resp,err:=saaneiRequest(ctx,client,http.MethodGet,baseURL+"/panel/api/inbounds/list","",nil,"")
+ if err!=nil{return nil,fmt.Errorf("could not request inbound list: %w",err)}
+ defer resp.Body.Close()
+ body,err:=io.ReadAll(io.LimitReader(resp.Body,8<<20));if err!=nil{return nil,errors.New("could not read inbound response")}
+ if resp.StatusCode<200||resp.StatusCode>=300{return nil,fmt.Errorf("Bearer API authentication returned HTTP %d",resp.StatusCode)}
+ var envelope saaneiEnvelope
+ if err=json.Unmarshal(body,&envelope);err!=nil{return nil,errors.New("panel returned an unrecognized response; check API token and panel version")}
+ if !envelope.Success{return nil,errors.New("panel rejected the API token or inbound-list request")}
  if len(envelope.Obj)==0||!json.Valid(envelope.Obj){return nil,errors.New("panel returned an invalid inbound list")}
  return envelope.Obj,nil
 }
