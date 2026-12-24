@@ -2,7 +2,7 @@
 
 ## Status
 
-Partial implementation in progress. Agent-side fwmark route apply/remove primitives, pure Xray config mutation helpers, a per-inbound policy draft schema/API, and initial Saanei UI controls now exist on the feature branch. The policy API validates the live inbound ID/tag, requires a mapped Iran node, validates active GRE tunnels on that same node, allocates a stable fwmark per node, and supports up to three ordered backup tunnel IDs. Policies remain draft-only: no Xray or host routing changes are made by saving them. The current GRE route manager remains destination-CIDR/host-level routing.
+Partial implementation in progress. Agent-side fwmark route apply/remove primitives, pure Xray config mutation helpers, per-inbound policy schema/API, Saanei UI controls, staged Agent-first activation, Xray template update/restart/runtime verification, rollback, and Xray-first removal now exist on the feature branch. Saving a policy remains draft-only. An explicit Apply action first installs the isolated Agent route; after acknowledgement a background reconciler updates and verifies Xray. If Xray activation fails, Darkoob restores the original template before queuing Agent route cleanup; if rollback cannot be verified, it retains the route and marks the policy degraded. Active GRE deletion removes Xray objects and verifies runtime state before queuing Agent cleanup; the fwmark is released only after Agent acknowledgement. The current legacy GRE route manager remains destination-CIDR/host-level routing.
 
 ## Required operator experience
 
@@ -89,11 +89,13 @@ The existing `gre_route_apply` / `gre_route_remove` commands match destination C
 
 - `GET /api/v1/saanei/panels/{id}/inbound-policies` lists saved policies and explicitly reports that execution is disabled.
 - `PUT /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy` validates the live inbound and saves a Direct or GRE draft.
-- `DELETE /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy` deletes only draft/failed records.
+- `POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy/apply` activates a draft. Direct mode records the default route choice; GRE mode installs the isolated Agent route first and only then reconciles Xray.
+- `DELETE /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy` deletes drafts/failed records directly, removes active Direct records directly, and performs Xray-first plus Agent-confirmed cleanup for active GRE policies.
 - GRE drafts require the Saanei panel's mapped Iran node, Agent 0.12.0+, an active GRE tunnel with both endpoint Agents online, and a valid remote tunnel IPv4 address. Primary and up to three backup GRE tunnel IDs are stored in order.
-- A per-node advisory lock protects fwmark allocation in the reserved 0xD000–0xD0FF range. Marks remain allocated while a draft exists.
-- The Saanei UI exposes per-inbound Direct/GRE selection, primary/backup tunnel selection, and draft status. It labels the save operation as draft-only.
+- A per-node advisory lock protects fwmark allocation in the reserved 0xD000–0xD0FF range. Marks remain allocated while a draft, applying, active, removing, or degraded record exists.
+- The Saanei UI exposes per-inbound Direct/GRE selection, primary/backup tunnel selection, save-draft, apply, lifecycle status, and safe deletion.
+- The background reconciler retries interrupted Xray activation/removal work after process restarts. Expired Agent commands become degraded and retain their allocations.
 
 ## Remaining activation gate
 
-Do not expose an Apply/Activate action yet. The control plane still needs a versioned Saanei Xray-template adapter that can read the exact active template, preserve unrelated rules, update and restart Xray, verify runtime state, and coordinate Agent route acknowledgements with rollback. It also needs a per-mark failover/recovery reconciler and Linux namespace integration tests. Current draft API does not enqueue Agent commands or modify Xray.
+Do not treat this feature as production-ready yet. Remaining gates include automatic per-mark failover across the ordered backup tunnels, Agent/kernel route recovery after host reboot, active policy reconciliation against Saanei and Agent drift, Linux network-namespace integration tests, compatibility fixtures for supported Saanei versions, and live two-node acceptance. The current workflow is explicit-apply and fails closed; it does not yet automatically switch between backup GRE paths.
