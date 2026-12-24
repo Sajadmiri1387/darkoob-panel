@@ -118,3 +118,31 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit command acknowledgement"});return}
  writeJSON(w,http.StatusOK,map[string]any{"id":id,"status":req.Status,"command_type":commandType})
 }
+
+func (s *Server) expireTunnelCommands(ctx context.Context) error {
+ tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ rows,err:=tx.QueryContext(ctx,`UPDATE node_commands SET status='expired',completed_at=now(),lease_token_hash=NULL
+ WHERE status IN ('queued','leased') AND expires_at<=now()
+ RETURNING command_type,payload`)
+ if err!=nil{return err}
+ type expired struct{kind string;payload []byte}
+ all:=make([]expired,0)
+ for rows.Next(){var e expired;if err=rows.Scan(&e.kind,&e.payload);err!=nil{rows.Close();return err};all=append(all,e)}
+ if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
+ rollback:=map[string]string{}
+ degraded:=map[string]bool{}
+ for _,e:=range all{
+  var p struct{TunnelID string `json:"tunnel_id"`;Interface string `json:"interface"`}
+  _=json.Unmarshal(e.payload,&p);if p.TunnelID==""{continue}
+  if e.kind=="gre_apply"||e.kind=="gre_verify"{rollback[p.TunnelID]=p.Interface}
+  if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
+ }
+ for tunnelID,iface:=range rollback{
+  nodes,queryErr:=tx.QueryContext(ctx,`SELECT node_id FROM tunnel_endpoints WHERE tunnel_id=$1::uuid`,tunnelID);if queryErr!=nil{return queryErr}
+  ids:=make([]string,0,2);for nodes.Next(){var id string;if scanErr:=nodes.Scan(&id);scanErr!=nil{nodes.Close();return scanErr};ids=append(ids,id)};if queryErr=nodes.Err();queryErr!=nil{nodes.Close();return queryErr};nodes.Close()
+  for _,nodeID:=range ids{payload,_:=json.Marshal(map[string]string{"tunnel_id":tunnelID,"interface":iface});if _,err=tx.ExecContext(ctx,`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'gre_rollback',$2::jsonb,'queued',now()+interval '3 minutes')`,nodeID,string(payload));err!=nil{return err}}
+  if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='rolling_back',updated_at=now() WHERE id=$1::uuid AND status IN ('applying','verifying')`,tunnelID);err!=nil{return err}
+ }
+ for tunnelID:=range degraded{if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='rolling_back'`,tunnelID);err!=nil{return err}}
+ return tx.Commit()
+}
