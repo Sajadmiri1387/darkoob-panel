@@ -11,7 +11,7 @@ import (
  "time"
 )
 
-type greRouteRequest struct { DestinationCIDR string `json:"destination_cidr"`; BackupTunnelID string `json:"backup_tunnel_id"` }
+type greRouteRequest struct { DestinationCIDR string `json:"destination_cidr"`; BackupTunnelID string `json:"backup_tunnel_id"`; BackupTunnelIDs []string `json:"backup_tunnel_ids"` }
 
 func agentVersionAtLeast(current,required string)bool{
  parse:=func(v string)[]int{parts:=strings.Split(strings.SplitN(strings.TrimSpace(v),"-",2)[0],".");out:=make([]int,len(parts));for i,p:=range parts{n,err:=strconv.Atoi(p);if err!=nil{return nil};out[i]=n};return out}
@@ -49,66 +49,37 @@ func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
 func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  enabled,featureErr:=s.featureEnabled(r,"tunnels.gre");if featureErr!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":"tunnels.gre"});return}
- tunnelID:=strings.TrimSpace(r.PathValue("id"))
- var q greRouteRequest
+ tunnelID:=strings.TrimSpace(r.PathValue("id"));var q greRouteRequest
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
- cidr,ok:=normalizeIPv4CIDR(q.DestinationCIDR)
- if !ok{writeJSON(w,400,map[string]string{"error":"یک شبکه IPv4 معتبر وارد کن؛ مسیر پیش‌فرض 0.0.0.0/0 عمداً مجاز نیست."});return}
+ cidr,ok:=normalizeIPv4CIDR(q.DestinationCIDR);if !ok{writeJSON(w,400,map[string]string{"error":"یک شبکه IPv4 معتبر وارد کن؛ مسیر پیش‌فرض 0.0.0.0/0 عمداً مجاز نیست."});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
- var engine,status,localNode,remoteNode,localAgentVersion string
- var cfgRaw []byte
- var localOnline,remoteOnline bool
- err=tx.QueryRowContext(r.Context(),`SELECT t.engine,t.status,local_ep.node_id,remote_ep.node_id,t.config,
- COALESCE(local_n.agent_version,''),local_n.status='online' AND local_n.last_seen_at>now()-interval '90 seconds',
- remote_n.status='online' AND remote_n.last_seen_at>now()-interval '90 seconds'
- FROM tunnels t
- JOIN tunnel_endpoints local_ep ON local_ep.tunnel_id=t.id AND local_ep.side='local'
- JOIN nodes local_n ON local_n.id=local_ep.node_id
- JOIN tunnel_endpoints remote_ep ON remote_ep.tunnel_id=t.id AND remote_ep.side='remote'
- JOIN nodes remote_n ON remote_n.id=remote_ep.node_id
- WHERE t.id=$1::uuid
- FOR UPDATE OF t`,tunnelID).Scan(&engine,&status,&localNode,&remoteNode,&cfgRaw,&localAgentVersion,&localOnline,&remoteOnline)
- if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"tunnel not found or not paired"});return}
- if err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect tunnel"});return}
- if engine!="gre"||status!="active"{writeJSON(w,409,map[string]string{"error":"فقط تونل GRE فعال امکان دریافت Route دارد."});return}
- if !localOnline||!remoteOnline{writeJSON(w,409,map[string]string{"error":"Agent هر دو سرور باید آنلاین باشند."});return}
- if !agentVersionAtLeast(localAgentVersion,"0.7.0"){writeJSON(w,409,map[string]string{"error":"برای مدیریت Route و Failover، Agent سرور ایران باید به نسخه 0.7.0 یا جدیدتر به‌روزرسانی شود."});return}
- var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
- if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.RemoteTunnelIP)==nil||net.ParseIP(cfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"GRE peer address is missing or invalid"});return}
+ var engine,status,localNode,remoteNode,localAgentVersion string;var cfgRaw []byte;var localOnline,remoteOnline bool
+ err=tx.QueryRowContext(r.Context(),`SELECT t.engine,t.status,local_ep.node_id,remote_ep.node_id,t.config,COALESCE(local_n.agent_version,''),local_n.status='online' AND local_n.last_seen_at>now()-interval '90 seconds',remote_n.status='online' AND remote_n.last_seen_at>now()-interval '90 seconds' FROM tunnels t JOIN tunnel_endpoints local_ep ON local_ep.tunnel_id=t.id AND local_ep.side='local' JOIN nodes local_n ON local_n.id=local_ep.node_id JOIN tunnel_endpoints remote_ep ON remote_ep.tunnel_id=t.id AND remote_ep.side='remote' JOIN nodes remote_n ON remote_n.id=remote_ep.node_id WHERE t.id=$1::uuid FOR UPDATE OF t`,tunnelID).Scan(&engine,&status,&localNode,&remoteNode,&cfgRaw,&localAgentVersion,&localOnline,&remoteOnline)
+ if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"tunnel not found or not paired"});return};if err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect tunnel"});return}
+ if engine!="gre"||status!="active"{writeJSON(w,409,map[string]string{"error":"فقط تونل GRE فعال امکان دریافت Route دارد."});return};if !localOnline||!remoteOnline{writeJSON(w,409,map[string]string{"error":"Agent هر دو سرور باید آنلاین باشند."});return}
+ if !agentVersionAtLeast(localAgentVersion,"0.8.0"){writeJSON(w,409,map[string]string{"error":"برای Failover چندمسیره، Agent سرور ایران باید به نسخه 0.8.0 یا جدیدتر به‌روزرسانی شود."});return}
+ var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`};if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.RemoteTunnelIP)==nil||net.ParseIP(cfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"GRE peer address is missing or invalid"});return}
  iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")[:8]
- backupTunnelID:=strings.TrimSpace(q.BackupTunnelID);backupIface:="";backupPeer:=""
- if backupTunnelID!="" {
-  if backupTunnelID==tunnelID{writeJSON(w,400,map[string]string{"error":"backup tunnel must be different from primary"});return}
-  var backupEngine,backupStatus,backupLocal string;var backupCfgRaw []byte;var backupLocalOnline,backupRemoteOnline bool
-  err=tx.QueryRowContext(r.Context(),`SELECT bt.engine,bt.status,bl.node_id,bt.config,
-   bln.status='online' AND bln.last_seen_at>now()-interval '90 seconds',
-   brn.status='online' AND brn.last_seen_at>now()-interval '90 seconds'
-   FROM tunnels bt
-   JOIN tunnel_endpoints bl ON bl.tunnel_id=bt.id AND bl.side='local'
-   JOIN nodes bln ON bln.id=bl.node_id
-   JOIN tunnel_endpoints br ON br.tunnel_id=bt.id AND br.side='remote'
-   JOIN nodes brn ON brn.id=br.node_id
-   WHERE bt.id=$1::uuid FOR UPDATE OF bt`,backupTunnelID).Scan(&backupEngine,&backupStatus,&backupLocal,&backupCfgRaw,&backupLocalOnline,&backupRemoteOnline)
-  if err!=nil||backupEngine!="gre"||backupStatus!="active"||backupLocal!=localNode||!backupLocalOnline||!backupRemoteOnline{writeJSON(w,409,map[string]string{"error":"backup must be an active GRE tunnel from the same Iran server, with both Agents online"});return}
-  var backupCfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
-  if json.Unmarshal(backupCfgRaw,&backupCfg)!=nil||net.ParseIP(backupCfg.RemoteTunnelIP)==nil||net.ParseIP(backupCfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"backup GRE peer address is invalid"});return}
-  backupIface="dkgre"+strings.ReplaceAll(backupTunnelID,"-","")[:8];backupPeer=backupCfg.RemoteTunnelIP
+ ids:=append([]string(nil),q.BackupTunnelIDs...);if len(ids)==0&&strings.TrimSpace(q.BackupTunnelID)!=""{ids=append(ids,strings.TrimSpace(q.BackupTunnelID))};if len(ids)>5{writeJSON(w,400,map[string]string{"error":"حداکثر پنج تونل پشتیبان با اولویت قابل تعریف است."});return}
+ seen:=map[string]bool{tunnelID:true};backupPaths:=make([]map[string]string,0,len(ids))
+ for _,id:=range ids{id=strings.TrimSpace(id);if id==""||seen[id]{writeJSON(w,400,map[string]string{"error":"تونل پشتیبان تکراری یا نامعتبر است."});return};seen[id]=true
+  var be,bs,bl string;var raw []byte;var blo,bro bool
+  err=tx.QueryRowContext(r.Context(),`SELECT bt.engine,bt.status,bl.node_id,bt.config,bln.status='online' AND bln.last_seen_at>now()-interval '90 seconds',brn.status='online' AND brn.last_seen_at>now()-interval '90 seconds' FROM tunnels bt JOIN tunnel_endpoints bl ON bl.tunnel_id=bt.id AND bl.side='local' JOIN nodes bln ON bln.id=bl.node_id JOIN tunnel_endpoints br ON br.tunnel_id=bt.id AND br.side='remote' JOIN nodes brn ON brn.id=br.node_id WHERE bt.id=$1::uuid FOR UPDATE OF bt`,id).Scan(&be,&bs,&bl,&raw,&blo,&bro)
+  if err!=nil||be!="gre"||bs!="active"||bl!=localNode||!blo||!bro{writeJSON(w,409,map[string]string{"error":"هر تونل پشتیبان باید GRE فعال از همان سرور ایران باشد و هر دو Agent آن آنلاین باشند."});return}
+  var bc struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`};if json.Unmarshal(raw,&bc)!=nil||net.ParseIP(bc.RemoteTunnelIP)==nil||net.ParseIP(bc.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"آدرس GRE تونل پشتیبان معتبر نیست."});return}
+  backupPaths=append(backupPaths,map[string]string{"tunnel_id":id,"interface":"dkgre"+strings.ReplaceAll(id,"-","")[:8],"peer_ip":bc.RemoteTunnelIP})
  }
+ backupID,backupIface,backupPeer:="","","";if len(backupPaths)>0{backupID=backupPaths[0]["tunnel_id"];backupIface=backupPaths[0]["interface"];backupPeer=backupPaths[0]["peer_ip"]}
  if _,err=tx.ExecContext(r.Context(),`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,localNode,cidr);err!=nil{writeJSON(w,500,map[string]string{"error":"could not lock destination route"});return}
- var routeExists bool
- if err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnel_routes WHERE node_id=$1 AND destination_cidr=$2::cidr AND status IN ('applying','active','removing','degraded'))`,localNode,cidr).Scan(&routeExists);err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect existing destination routes"});return}
- if routeExists{writeJSON(w,409,map[string]string{"error":"برای این شبکه مقصد روی سرور ایران از قبل Route فعال یا در حال اجرا وجود دارد."});return}
- var routeID string
- err=tx.QueryRowContext(r.Context(),`INSERT INTO tunnel_routes(tunnel_id,node_id,destination_cidr,peer_ip,backup_tunnel_id,backup_interface,backup_peer_ip,active_tunnel_id,failover_state,next_check_at,status)
- VALUES($1::uuid,$2,$3::cidr,$4::inet,NULLIF($5,'')::uuid,NULLIF($6,''),NULLIF($7,'')::inet,$1::uuid,'primary',CASE WHEN $5<>'' THEN now()+interval '20 seconds' ELSE NULL END,'applying') RETURNING id::text`,tunnelID,localNode,cidr,cfg.RemoteTunnelIP,backupTunnelID,backupIface,backupPeer).Scan(&routeID)
+ var routeExists bool;if err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnel_routes WHERE node_id=$1 AND destination_cidr=$2::cidr AND status IN ('applying','active','removing','degraded'))`,localNode,cidr).Scan(&routeExists);err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect existing destination routes"});return};if routeExists{writeJSON(w,409,map[string]string{"error":"برای این شبکه مقصد روی سرور ایران از قبل Route فعال یا در حال اجرا وجود دارد."});return}
+ backupJSON,_:=json.Marshal(backupPaths);var routeID string
+ err=tx.QueryRowContext(r.Context(),`INSERT INTO tunnel_routes(tunnel_id,node_id,destination_cidr,peer_ip,backup_tunnel_id,backup_interface,backup_peer_ip,backup_paths,active_tunnel_id,failover_state,next_check_at,status) VALUES($1::uuid,$2,$3::cidr,$4::inet,NULLIF($5,'')::uuid,NULLIF($6,''),NULLIF($7,'')::inet,$8::jsonb,$1::uuid,'primary',CASE WHEN $9::int>0 THEN now()+interval '20 seconds' ELSE NULL END,'applying') RETURNING id::text`,tunnelID,localNode,cidr,cfg.RemoteTunnelIP,backupID,backupIface,backupPeer,string(backupJSON),len(backupPaths)).Scan(&routeID)
  if err!=nil{writeJSON(w,409,map[string]string{"error":"این Route قبلاً برای این تونل ثبت شده یا ذخیره آن ممکن نیست."});return}
- payload,_:=json.Marshal(map[string]string{"route_id":routeID,"tunnel_id":tunnelID,"interface":iface,"destination_cidr":cidr,"peer_ip":cfg.RemoteTunnelIP,"backup_tunnel_id":backupTunnelID,"backup_interface":backupIface,"backup_peer_ip":backupPeer,"active_tunnel_id":tunnelID})
- _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at)
- VALUES($1,'gre_route_apply',$2::jsonb,'queued',now()+interval '5 minutes')`,localNode,string(payload))
- if err!=nil{writeJSON(w,500,map[string]string{"error":"could not queue route command"});return}
- _,_=tx.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','tunnel.route_queued',$1,jsonb_build_object('tunnel_id',$2,'route_id',$3,'destination_cidr',$4))`,localNode,tunnelID,routeID,cidr)
+ payload,_:=json.Marshal(map[string]any{"route_id":routeID,"tunnel_id":tunnelID,"interface":iface,"destination_cidr":cidr,"peer_ip":cfg.RemoteTunnelIP,"backup_tunnel_id":backupID,"backup_interface":backupIface,"backup_peer_ip":backupPeer,"backup_paths":backupPaths,"active_tunnel_id":tunnelID})
+ _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'gre_route_apply',$2::jsonb,'queued',now()+interval '5 minutes')`,localNode,string(payload));if err!=nil{writeJSON(w,500,map[string]string{"error":"could not queue route command"});return}
+ _,_=tx.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','tunnel.route_queued',$1,jsonb_build_object('tunnel_id',$2,'route_id',$3,'destination_cidr',$4,'backup_count',$5))`,localNode,tunnelID,routeID,cidr,len(backupPaths))
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit route request"});return}
- writeJSON(w,202,map[string]any{"id":routeID,"tunnel_id":tunnelID,"node_id":localNode,"destination_cidr":cidr,"peer_ip":cfg.RemoteTunnelIP,"status":"applying","message":"Route command queued on Iran Agent. It will be active after acknowledgement."})
+ writeJSON(w,202,map[string]any{"id":routeID,"tunnel_id":tunnelID,"node_id":localNode,"destination_cidr":cidr,"peer_ip":cfg.RemoteTunnelIP,"backup_tunnels":backupPaths,"status":"applying","message":"Route command queued on Iran Agent. It will be active after acknowledgement."})
 }
 
 func (s *Server) deleteTunnelRoute(w http.ResponseWriter,r *http.Request){
