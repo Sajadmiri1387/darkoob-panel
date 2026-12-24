@@ -164,10 +164,21 @@ func (s *Server) deleteInboundPolicy(w http.ResponseWriter,r *http.Request) {
  panelID:=strings.TrimSpace(r.PathValue("id"));inboundID:=strings.TrimSpace(r.PathValue("inboundID"))
  if !parsePolicyInboundID(inboundID) { writeJSON(w,400,map[string]string{"error":"inbound ID must be a positive integer"});return }
  if u,ok:=s.partnerSession(r);ok&&!s.partnerHasResource(r,u.ID,"saanei_panel",panelID) { writeJSON(w,403,map[string]string{"error":"panel is not assigned to your account"});return }
- res,err:=s.db.ExecContext(r.Context(),`DELETE FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2 AND state IN ('draft','failed')`,panelID,inboundID)
- if err!=nil { writeJSON(w,500,map[string]string{"error":"could not delete inbound policy"});return }
- n,_:=res.RowsAffected();if n==0 { writeJSON(w,409,map[string]string{"error":"policy not found or cannot be deleted while applying/active"});return }
- writeJSON(w,200,map[string]any{"deleted":true,"applied":false})
+ var id,mode,state string
+ err:=s.db.QueryRowContext(r.Context(),`SELECT id::text,mode,state FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2`,panelID,inboundID).Scan(&id,&mode,&state)
+ if err==sql.ErrNoRows { writeJSON(w,404,map[string]string{"error":"inbound policy not found"});return }
+ if err!=nil { writeJSON(w,400,map[string]string{"error":"invalid policy identifier"});return }
+ if state=="draft"||state=="failed"||(state=="active"&&mode=="direct") {
+  if _,err=s.db.ExecContext(r.Context(),`DELETE FROM saanei_inbound_policies WHERE id=$1::uuid AND state IN ('draft','failed','active')`,id);err!=nil { writeJSON(w,500,map[string]string{"error":"could not delete inbound policy"});return }
+  writeJSON(w,200,map[string]any{"deleted":true,"applied":false});return
+ }
+ if state=="active"&&mode=="gre" {
+  res,e:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='removing',xray_status='remove_queued',agent_status='installed',last_error='',updated_at=now() WHERE id=$1::uuid AND state='active'`,id)
+  if e!=nil { writeJSON(w,500,map[string]string{"error":"could not queue inbound policy removal"});return }
+  affected,_:=res.RowsAffected();if affected==0 { writeJSON(w,409,map[string]string{"error":"policy state changed; refresh and retry"});return }
+  writeJSON(w,http.StatusAccepted,map[string]any{"id":id,"state":"removing","message":"Darkoob will remove and verify the Xray routing rule first, then ask the Iran Agent to remove the dedicated fwmark route. The fwmark remains reserved until Agent confirmation."});return
+ }
+ writeJSON(w,409,map[string]string{"error":"policy is applying, removing, or degraded; reconcile it before deleting"})
 }
 
 func parsePolicyInboundID(raw string) bool { n,err:=strconv.ParseInt(raw,10,64);return err==nil&&n>0 }
