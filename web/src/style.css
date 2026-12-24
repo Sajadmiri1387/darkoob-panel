@@ -1978,3 +1978,21 @@ html,body,#root{width:100%;min-width:320px;min-height:100%;margin:0}
 @media(max-width:620px){
  .ops-header.ref-header,.ops-app[dir="ltr"] .ops-header.ref-header{height:64px!important;min-height:64px!important}
 }
+
+/* Official Darkoob raven lockup: replace every placeholder mark with one approved brand asset. */
+.ref-brand-header{display:flex!important;align-items:center!important;gap:9px!important;min-width:0!important}
+.ref-brand-header img{display:block!important;width:116px!important;height:54px!important;max-width:none!important;object-fit:contain!important;flex:0 0 auto!important;border-radius:7px!important}
+.ref-brand-header>div{display:block!important;min-width:0!important}
+.ref-brand-header b{font-size:14px!important;line-height:1.5!important;white-space:nowrap!important}
+.ref-brand-header small{font-size:10px!important;line-height:1.5!important}
+.rail-brand{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:9px!important;min-height:80px!important;padding:7px 5px 13px!important;direction:rtl!important}
+.rail-brand img{display:block!important;width:124px!important;height:58px!important;max-width:60%!important;object-fit:contain!important;flex:0 0 auto!important;border-radius:7px!important}
+.rail-brand>div{min-width:0!important}
+.rail-brand b{font-size:13px!important;line-height:1.5!important}
+.rail-brand small{font-size:10px!important;line-height:1.5!important}
+@media(max-width:620px){
+ .ref-brand-header img{width:98px!important;height:46px!important}
+ .ref-brand-header b{font-size:12px!important}
+ .ref-brand-header small{font-size:9px!important}
+ .rail-brand img{width:140px!important;height:62px!important;max-width:62%!important}
+}
