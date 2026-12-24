@@ -94,6 +94,21 @@ CREATE INDEX IF NOT EXISTS idx_enrollment_tokens_node ON enrollment_tokens(node_
 CREATE INDEX IF NOT EXISTS idx_enrollment_tokens_expiry ON enrollment_tokens(expires_at);
 CREATE TABLE IF NOT EXISTS agent_tokens (id BIGSERIAL PRIMARY KEY, node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, revoked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_agent_tokens_node ON agent_tokens(node_id);
+CREATE TABLE IF NOT EXISTS node_commands (
+ id BIGSERIAL PRIMARY KEY,
+ node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+ command_type TEXT NOT NULL CHECK (command_type IN ('health_probe')),
+ payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+ status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','succeeded','failed','expired')),
+ lease_token_hash TEXT,
+ leased_at TIMESTAMPTZ,
+ expires_at TIMESTAMPTZ NOT NULL,
+ result JSONB NOT NULL DEFAULT '{}'::jsonb,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ completed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_node_commands_poll ON node_commands(node_id,status,id);
+CREATE INDEX IF NOT EXISTS idx_node_commands_expiry ON node_commands(expires_at);
 CREATE TABLE IF NOT EXISTS node_metrics (id BIGSERIAL PRIMARY KEY,node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,cpu_percent DOUBLE PRECISION NOT NULL DEFAULT 0,memory_total_bytes BIGINT NOT NULL DEFAULT 0,memory_used_bytes BIGINT NOT NULL DEFAULT 0,network_rx_bytes BIGINT NOT NULL DEFAULT 0,network_tx_bytes BIGINT NOT NULL DEFAULT 0,recorded_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_node_metrics_latest ON node_metrics(node_id,recorded_at DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
