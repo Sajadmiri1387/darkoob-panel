@@ -110,16 +110,24 @@ func (s *Server) syncCloudflareConnection(ctx context.Context,connectionID,nodeI
  parsed:=net.ParseIP(ip);if parsed==nil||(recordType=="A"&&parsed.To4()==nil)||(recordType=="AAAA"&&parsed.To4()!=nil){return errors.New("selected server IP does not match the DNS record type")}
  if !force&&lastIP==ip{return nil}
  token,err:=s.decryptCloudflareToken(cipherText);if err!=nil{return errors.New("could not decrypt Cloudflare token; restore the installation key")}
- query:=url.Values{};query.Set("name",domain);query.Set("type",recordType)
- raw,err:=cloudflareCall(ctx,token,http.MethodGet,"/zones/"+url.PathEscape(zoneID)+"/dns_records?"+query.Encode(),nil);if err!=nil{return fmt.Errorf("could not read DNS records: %w",err)}
- var records []struct{ID string `json:"id"`;Name string `json:"name"`;Type string `json:"type"`;Content string `json:"content"`;Proxied bool `json:"proxied"`}
- if err=json.Unmarshal(raw,&records);err!=nil{return errors.New("invalid DNS record response")}
- payload:=map[string]any{"type":recordType,"name":domain,"content":ip,"ttl":1,"proxied":proxied}
- method,path:=http.MethodPost,"/zones/"+url.PathEscape(zoneID)+"/dns_records"
- if len(records)>0{method=http.MethodPatch;path+="/"+url.PathEscape(records[0].ID)}
- if _,err=cloudflareCall(ctx,token,method,path,payload);err!=nil{return fmt.Errorf("DNS update failed: %w",err)}
+ if err:=syncCloudflareRecord(ctx,token,zoneID,domain,recordType,ip,proxied);err!=nil{return err}
  if _,err=s.db.ExecContext(ctx,`UPDATE cloudflare_connections SET node_id=$2,last_ip=$3,updated_at=now() WHERE id=$1`,connectionID,nodeID,ip);err!=nil{return err}
  _,_=s.db.ExecContext(ctx,`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','cloudflare.dns_synced',$1,jsonb_build_object('domain',$2,'record_type',$3,'ip',$4))`,nodeID,domain,recordType,ip)
+ return nil
+}
+
+func syncCloudflareRecord(ctx context.Context,token,zoneID,domain,recordType,ip string,proxied bool)error{
+ if recordType!="A"&&recordType!="AAAA"{return errors.New("DNS record type must be A or AAAA")}
+ parsed:=net.ParseIP(ip);if parsed==nil||(recordType=="A"&&parsed.To4()==nil)||(recordType=="AAAA"&&parsed.To4()!=nil){return errors.New("server IP does not match the DNS record type")}
+ query:=url.Values{};query.Set("name",domain);query.Set("type",recordType)
+ path:="/zones/"+url.PathEscape(zoneID)+"/dns_records"
+ raw,err:=cloudflareCall(ctx,token,http.MethodGet,path+"?"+query.Encode(),nil);if err!=nil{return fmt.Errorf("could not read DNS records: %w",err)}
+ var records []struct{ID string `json:"id"`;Name string `json:"name"`;Type string `json:"type"`}
+ if err=json.Unmarshal(raw,&records);err!=nil{return errors.New("invalid DNS record response")}
+ payload:=map[string]any{"type":recordType,"name":domain,"content":ip,"ttl":1,"proxied":proxied}
+ method:=http.MethodPost
+ if len(records)>0{method=http.MethodPatch;path+="/"+url.PathEscape(records[0].ID)}
+ if _,err=cloudflareCall(ctx,token,method,path,payload);err!=nil{return fmt.Errorf("DNS update failed: %w",err)}
  return nil
 }
 

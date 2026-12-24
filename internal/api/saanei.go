@@ -25,6 +25,7 @@ type saaneiPanel struct {
 	BaseURL string `json:"base_url"`
 	Username string `json:"username"`
  AuthMode string `json:"auth_mode"`
+ NodeID string `json:"node_id"`
 	LastStatus string `json:"last_status"`
 	LastCheckedAt *time.Time `json:"last_checked_at,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
@@ -217,12 +218,12 @@ func sanitizeSaaneiInbounds(raw json.RawMessage) (json.RawMessage,error) {
 func (s *Server) listSaaneiPanels(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizedRead(r) { writeJSON(w, http.StatusUnauthorized, map[string]string{"error":"unauthorized"}); return }
 	partnerID:=any(nil);if u,ok:=s.partnerSession(r);ok{partnerID=u.ID}
- rows, err := s.db.QueryContext(r.Context(), `SELECT id::text,name,base_url,username,auth_mode,last_status,last_checked_at,created_at FROM saanei_panels WHERE ($1::text IS NULL OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1::uuid AND a.resource_type='saanei_panel' AND a.resource_id=saanei_panels.id::text)) ORDER BY name`,partnerID)
+ rows, err := s.db.QueryContext(r.Context(), `SELECT id::text,name,base_url,username,auth_mode,COALESCE(node_id,''),last_status,last_checked_at,created_at FROM saanei_panels WHERE ($1::text IS NULL OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1::uuid AND a.resource_type='saanei_panel' AND a.resource_id=saanei_panels.id::text)) ORDER BY name`,partnerID)
 	if err != nil { writeJSON(w, 500, map[string]string{"error":"could not load Saanei panels"}); return }
 	defer rows.Close()
 	items := make([]saaneiPanel, 0)
 	for rows.Next() { var p saaneiPanel; var checked *time.Time
-		if err := rows.Scan(&p.ID,&p.Name,&p.BaseURL,&p.Username,&p.AuthMode,&p.LastStatus,&checked,&p.CreatedAt); err != nil { writeJSON(w,500,map[string]string{"error":"could not read Saanei panels"}); return }
+		if err := rows.Scan(&p.ID,&p.Name,&p.BaseURL,&p.Username,&p.AuthMode,&p.NodeID,&p.LastStatus,&checked,&p.CreatedAt); err != nil { writeJSON(w,500,map[string]string{"error":"could not read Saanei panels"}); return }
 		p.LastCheckedAt = checked; items = append(items,p)
 	}
 	writeJSON(w,200,map[string]any{"items":items,"encryption_ready":len(s.saaneiKey)==32})
@@ -231,9 +232,9 @@ func (s *Server) listSaaneiPanels(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
 	if len(s.saaneiKey)!=32 { writeJSON(w,503,map[string]string{"error":"panel credential encryption is not configured; update the panel installation first"}); return }
-	var q struct { Name string `json:"name"`; BaseURL string `json:"base_url"`; Username string `json:"username"`; Password string `json:"password"`; AuthMode string `json:"auth_mode"` }
+	var q struct { Name string `json:"name"`; BaseURL string `json:"base_url"`; Username string `json:"username"`; Password string `json:"password"`; AuthMode string `json:"auth_mode"`; NodeID string `json:"node_id"` }
 	if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil { writeJSON(w,400,map[string]string{"error":"invalid JSON"}); return }
-	q.Name=strings.TrimSpace(q.Name); q.Username=strings.TrimSpace(q.Username);q.AuthMode=strings.TrimSpace(q.AuthMode);if q.AuthMode==""{q.AuthMode="password"}
+	q.Name=strings.TrimSpace(q.Name); q.Username=strings.TrimSpace(q.Username);q.NodeID=strings.TrimSpace(q.NodeID);q.AuthMode=strings.TrimSpace(q.AuthMode);if q.AuthMode==""{q.AuthMode="password"}
 	base,err:=normalizeSaaneiURL(q.BaseURL)
 	if q.Name=="" || len([]rune(q.Name))>80 || (q.AuthMode=="password"&&(q.Username==""||len(q.Username)>254)) || (q.AuthMode!="password"&&q.AuthMode!="api_token") || q.Password=="" || len(q.Password)>2048 || err!=nil {
 		writeJSON(w,400,map[string]string{"error":"name, valid panel URL and the selected authentication secret are required"}); return
@@ -242,11 +243,12 @@ func (s *Server) createSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 	_,err=saaneiLoginAndListWithMode(ctx,base,q.Username,q.Password,q.AuthMode)
 	if err!=nil { writeJSON(w,502,map[string]string{"error":"connection test failed: "+err.Error()}); return }
 	encrypted,err:=s.encryptSaaneiSecret(q.Password); if err!=nil { writeJSON(w,500,map[string]string{"error":"could not encrypt panel credentials"}); return }
+	if q.NodeID!=""{var nodeExists bool;if err=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM nodes WHERE id=$1 AND status<>'disabled')`,q.NodeID).Scan(&nodeExists);err!=nil||!nodeExists{writeJSON(w,400,map[string]string{"error":"selected server node does not exist or is disabled"});return}}
 	var id string
-	err=s.db.QueryRowContext(r.Context(),`INSERT INTO saanei_panels(name,base_url,username,auth_mode,password_ciphertext,last_status,last_checked_at) VALUES($1,$2,$3,$4,$5,'online',now()) RETURNING id::text`,q.Name,base,q.Username,q.AuthMode,encrypted).Scan(&id)
+	err=s.db.QueryRowContext(r.Context(),`INSERT INTO saanei_panels(name,base_url,username,auth_mode,password_ciphertext,node_id,last_status,last_checked_at) VALUES($1,$2,$3,$4,$5,NULLIF($6,''),'online',now()) RETURNING id::text`,q.Name,base,q.Username,q.AuthMode,encrypted,q.NodeID).Scan(&id)
 	if err!=nil { writeJSON(w,409,map[string]string{"error":"could not save panel connection"}); return }
 	_,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('info','saanei.panel_connected',jsonb_build_object('panel_id',$1,'name',$2))`,id,q.Name)
-	writeJSON(w,201,map[string]any{"id":id,"name":q.Name,"base_url":base,"username":q.Username,"auth_mode":q.AuthMode,"last_status":"online"})
+	writeJSON(w,201,map[string]any{"id":id,"name":q.Name,"base_url":base,"username":q.Username,"auth_mode":q.AuthMode,"node_id":q.NodeID,"last_status":"online"})
 }
 
 func (s *Server) testSaaneiPanel(w http.ResponseWriter, r *http.Request) {
@@ -297,14 +299,16 @@ func (s *Server) updateSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
 	if len(s.saaneiKey)!=32 { writeJSON(w,503,map[string]string{"error":"panel credential encryption is not configured"}); return }
 	id:=r.PathValue("id")
-	var q struct { Name *string `json:"name"`; BaseURL *string `json:"base_url"`; Username *string `json:"username"`; Password string `json:"password"`; AuthMode *string `json:"auth_mode"` }
+	var q struct { Name *string `json:"name"`; BaseURL *string `json:"base_url"`; Username *string `json:"username"`; Password string `json:"password"`; AuthMode *string `json:"auth_mode"`; NodeID *string `json:"node_id"` }
 	if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil { writeJSON(w,400,map[string]string{"error":"invalid JSON"}); return }
-	var oldBase,oldUser,oldAuthMode string; var oldCipher []byte
-	if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext,auth_mode FROM saanei_panels WHERE id=$1`,id).Scan(&oldBase,&oldUser,&oldCipher,&oldAuthMode);err!=nil { writeJSON(w,404,map[string]string{"error":"panel not found"}); return }
+	var oldBase,oldUser,oldAuthMode,oldNodeID string; var oldCipher []byte
+	if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext,auth_mode,COALESCE(node_id,'') FROM saanei_panels WHERE id=$1`,id).Scan(&oldBase,&oldUser,&oldCipher,&oldAuthMode,&oldNodeID);err!=nil { writeJSON(w,404,map[string]string{"error":"panel not found"}); return }
 	name:= ""; if q.Name!=nil { name=strings.TrimSpace(*q.Name) } else { _=s.db.QueryRowContext(r.Context(),`SELECT name FROM saanei_panels WHERE id=$1`,id).Scan(&name) }
 	base:=oldBase; var err error; if q.BaseURL!=nil { base,err=normalizeSaaneiURL(*q.BaseURL) }
 	username:=oldUser; if q.Username!=nil { username=strings.TrimSpace(*q.Username) }
  authMode:=oldAuthMode;if q.AuthMode!=nil{authMode=strings.TrimSpace(*q.AuthMode)}
+	nodeID:=oldNodeID;if q.NodeID!=nil{nodeID=strings.TrimSpace(*q.NodeID)}
+	if nodeID!=""{var nodeExists bool;if err=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM nodes WHERE id=$1 AND status<>'disabled')`,nodeID).Scan(&nodeExists);err!=nil||!nodeExists{writeJSON(w,400,map[string]string{"error":"selected server node does not exist or is disabled"});return}}
 	password:=q.Password
 	if password=="" { password,err=s.decryptSaaneiSecret(oldCipher) }
 	if err!=nil || name=="" || len([]rune(name))>80 || (authMode=="password"&&(username==""||len(username)>254)) || (authMode!="password"&&authMode!="api_token") || len(password)>2048 {
@@ -313,8 +317,8 @@ func (s *Server) updateSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 	ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second); defer cancel()
 	if _,err=saaneiLoginAndListWithMode(ctx,base,username,password,authMode);err!=nil { writeJSON(w,502,map[string]string{"error":"updated connection test failed: "+err.Error()}); return }
 	encrypted,err:=s.encryptSaaneiSecret(password); if err!=nil { writeJSON(w,500,map[string]string{"error":"could not encrypt panel credentials"}); return }
-	_,err=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET name=$2,base_url=$3,username=$4,auth_mode=$5,password_ciphertext=$6,last_status='online',last_checked_at=now(),updated_at=now() WHERE id=$1`,id,name,base,username,authMode,encrypted)
+	_,err=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET name=$2,base_url=$3,username=$4,auth_mode=$5,password_ciphertext=$6,node_id=NULLIF($7,''),last_status='online',last_checked_at=now(),updated_at=now() WHERE id=$1`,id,name,base,username,authMode,encrypted,nodeID)
 	if err!=nil { writeJSON(w,500,map[string]string{"error":"could not update panel connection"}); return }
 	_,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('info','saanei.panel_updated',jsonb_build_object('panel_id',$1,'name',$2))`,id,name)
-	writeJSON(w,200,map[string]any{"id":id,"name":name,"base_url":base,"username":username,"auth_mode":authMode,"last_status":"online"})
+	writeJSON(w,200,map[string]any{"id":id,"name":name,"base_url":base,"username":username,"auth_mode":authMode,"node_id":nodeID,"last_status":"online"})
 }
