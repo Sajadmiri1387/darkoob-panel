@@ -27,6 +27,7 @@ type tcpForwardConfig struct {
 type tcpForwardHandle struct {
 	listener net.Listener
 	target   string
+	listenPort int
 }
 
 var tcpForwardMu sync.Mutex
@@ -86,9 +87,8 @@ func applyTCPForward(p map[string]any) error {
 	tcpForwardMu.Lock()
 	defer tcpForwardMu.Unlock()
 	if current, ok := tcpForwardHandles[cfg.ForwardID]; ok {
-		if current.target == target { return nil }
-		_ = current.listener.Close()
-		delete(tcpForwardHandles, cfg.ForwardID)
+		if current.target == target && current.listenPort == cfg.ListenPort { return nil }
+		return fmt.Errorf("TCP forward already exists with a different configuration")
 	}
 	listener, err := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(cfg.ListenPort)))
 	if err != nil { return fmt.Errorf("listen on TCP port %d: %w", cfg.ListenPort, err) }
@@ -111,7 +111,7 @@ func applyTCPForward(p map[string]any) error {
 		_ = listener.Close()
 		return err
 	}
-	tcpForwardHandles[cfg.ForwardID] = &tcpForwardHandle{listener: listener, target: target}
+	tcpForwardHandles[cfg.ForwardID] = &tcpForwardHandle{listener: listener, target: target, listenPort: cfg.ListenPort}
 	go serveTCPForward(listener, target)
 	return nil
 }
@@ -132,6 +132,7 @@ func proxyTCPConnection(client net.Conn, target string) {
 	done := make(chan struct{}, 2)
 	go func() { _, _ = io.Copy(upstream, client); if c, ok := upstream.(*net.TCPConn); ok { _ = c.CloseWrite() }; done <- struct{}{} }()
 	go func() { _, _ = io.Copy(client, upstream); if c, ok := client.(*net.TCPConn); ok { _ = c.CloseWrite() }; done <- struct{}{} }()
+	<-done
 	<-done
 }
 
