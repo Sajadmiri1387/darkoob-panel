@@ -185,7 +185,8 @@ func sanitizeSaaneiInbounds(raw json.RawMessage) (json.RawMessage,error) {
 
 func (s *Server) listSaaneiPanels(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizedRead(r) { writeJSON(w, http.StatusUnauthorized, map[string]string{"error":"unauthorized"}); return }
-	rows, err := s.db.QueryContext(r.Context(), `SELECT id::text,name,base_url,username,last_status,last_checked_at,created_at FROM saanei_panels ORDER BY name`)
+	partnerID:=any(nil);if u,ok:=s.partnerSession(r);ok{partnerID=u.ID}
+ rows, err := s.db.QueryContext(r.Context(), `SELECT id::text,name,base_url,username,last_status,last_checked_at,created_at FROM saanei_panels WHERE ($1::text IS NULL OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1::uuid AND a.resource_type='saanei_panel' AND a.resource_id=saanei_panels.id::text)) ORDER BY name`,partnerID)
 	if err != nil { writeJSON(w, 500, map[string]string{"error":"could not load Saanei panels"}); return }
 	defer rows.Close()
 	items := make([]saaneiPanel, 0)
@@ -234,8 +235,9 @@ func (s *Server) testSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listSaaneiInbounds(w http.ResponseWriter, r *http.Request) {
-	if !s.authorizedOperator(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
 	id:=r.PathValue("id")
+ partnerUser,partnerOK:=s.partnerSession(r)
+ if !s.authorizedOperator(r) && (!partnerOK || !s.partnerHasResource(r,partnerUser.ID,"saanei_panel",id)) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
 	var base,username string; var encrypted []byte
 	if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&encrypted);err!=nil { writeJSON(w,404,map[string]string{"error":"panel not found"}); return }
 	password,err:=s.decryptSaaneiSecret(encrypted); if err!=nil { writeJSON(w,503,map[string]string{"error":"could not decrypt saved panel credentials"}); return }
