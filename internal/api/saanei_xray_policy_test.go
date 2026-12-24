@@ -63,3 +63,13 @@ func TestAddManagedXrayInboundPolicyRequiresExistingInbound(t *testing.T) {
   t.Fatal("must not create a policy for an inbound absent from the Xray config")
  }
 }
+
+func TestManagedXrayPolicyAbsentAfterRemoval(t *testing.T) {
+ applied,err:=addManagedXrayInboundPolicy(samplePolicyXrayConfig(),"in-443",0xD001)
+ if err!=nil{t.Fatal(err)}
+ if err=hasManagedXrayInboundPolicy(applied,"in-443",0xD001);err!=nil{t.Fatalf("expected managed policy to be present: %v",err)}
+ removed,err:=removeManagedXrayInboundPolicy(applied,"in-443",0xD001)
+ if err!=nil{t.Fatal(err)}
+ if err=managedXrayPolicyAbsent(removed,"in-443",0xD001);err!=nil{t.Fatalf("expected managed policy to be absent: %v",err)}
+ if err=managedXrayPolicyAbsent(applied,"in-443",0xD001);err==nil{t.Fatal("managed policy should not be reported absent while still present")}
+}
