@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,15 @@ import (
 	"strconv"
 	"strings"
 )
+
+func validWGPublicKey(key string) bool { raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(key)); return err == nil && len(raw) == 32 }
+
+func agentVersionAtLeast(version, minimum string) bool {
+	parse := func(v string) []int { v = strings.TrimPrefix(strings.TrimSpace(v), "v"); parts := strings.Split(v, "."); out := make([]int, 3); for i := 0; i < len(parts) && i < 3; i++ { digits := ""; for _, r := range parts[i] { if r < '0' || r > '9' { break }; digits += string(r) }; if digits != "" { out[i], _ = strconv.Atoi(digits) } }; return out }
+	a, b := parse(version), parse(minimum)
+	for i := 0; i < 3; i++ { if a[i] > b[i] { return true }; if a[i] < b[i] { return false } }
+	return true
+}
 
 func validWireGuardAddressPair(localAddress, peerAllowed string) (string, error) {
 	localIP, localNet, err := net.ParseCIDR(strings.TrimSpace(localAddress))
@@ -59,13 +69,13 @@ func (s *Server) processWireGuardCommandAck(ctx context.Context, tx *sql.Tx, nod
 			var item prepared; var raw []byte
 			if err = rows.Scan(&item.node,&item.payload,&raw); err != nil { rows.Close(); return err }
 			var response struct { PublicKey string `json:"public_key"` }
-			if json.Unmarshal(raw,&response) != nil || !validWireGuardKey(response.PublicKey) { rows.Close(); return fmt.Errorf("Agent returned an invalid WireGuard public key") }
+			if json.Unmarshal(raw,&response) != nil || !validWGPublicKey(response.PublicKey) { rows.Close(); return fmt.Errorf("Agent returned an invalid WireGuard public key") }
 			item.publicKey = response.PublicKey; items = append(items,item)
 		}
 		if err = rows.Err(); err != nil { rows.Close(); return err }; rows.Close()
 		if len(items) != 2 { return fmt.Errorf("WireGuard preparation requires exactly two endpoints") }
 		for i := range items {
-			var local struct { TunnelID, Interface, LocalAddress, PeerAddress string; ListenPort int }
+			var local struct { TunnelID string `json:"tunnel_id"`; Interface string `json:"interface"`; LocalAddress string `json:"local_address"`; PeerAddress string `json:"peer_address"`; ListenPort int `json:"listen_port"` }
 			if err = json.Unmarshal(items[i].payload,&local); err != nil { return err }
 			var remote struct { LocalAddress string `json:"local_address"` }
 			if err = json.Unmarshal(items[1-i].payload,&remote); err != nil { return err }
@@ -74,14 +84,12 @@ func (s *Server) processWireGuardCommandAck(ctx context.Context, tx *sql.Tx, nod
 			var own struct { PublicAddress string }
 			if err = tx.QueryRowContext(ctx,`SELECT host(public_address) FROM nodes WHERE id=$1`,items[i].node).Scan(&own.PublicAddress); err != nil { return err }
 			if net.ParseIP(remoteIP)==nil || net.ParseIP(remoteIP).To4()==nil || net.ParseIP(own.PublicAddress)==nil || net.ParseIP(own.PublicAddress).To4()==nil { return fmt.Errorf("WireGuard endpoints require public IPv4 addresses") }
-			peerIP, _, parseErr := net.ParseCIDR(remote.LocalAddress); if parseErr != nil { return parseErr }
 			applyPayload, _ := json.Marshal(map[string]any{
 				"tunnel_id":local.TunnelID,"interface":local.Interface,"local_address":local.LocalAddress,
 				"peer_address":local.PeerAddress,"listen_port":local.ListenPort,
 				"peer_public_key":items[1-i].publicKey,"peer_endpoint":net.JoinHostPort(remoteIP,strconv.Itoa(local.ListenPort)),
 			})
 			if _, err = tx.ExecContext(ctx,`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'wireguard_apply',$2::jsonb,'queued',now()+interval '5 minutes')`,items[i].node,string(applyPayload)); err != nil { return err }
-			_ = peerIP
 		}
 	case "wireguard_apply":
 		var total, succeeded int
