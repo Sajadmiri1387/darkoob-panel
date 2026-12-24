@@ -11,10 +11,11 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
 - Tunnel endpoint pairing with explicit Iran-side and outside-side node records.
 - GRE over IPv4: typed two-sided apply, point-to-point /31 addressing validation, two-sided ICMP verification, rollback on failure, and observed lifecycle states.
+- WireGuard over IPv4: two-sided local key generation, public-key exchange, typed interface/peer configuration, fresh-handshake verification, and two-sided rollback; private keys remain on their respective Agents.
 - Explicit IPv4 destination routes through a dedicated policy-routing table; default-route changes are blocked and route ownership markers are checked before modification/removal.
 - Ordered GRE backup paths (up to five), periodic bounded peer probes, automatic primary/backup selection, and persisted failover state/events.
 - Linux Agent command protocol uses a closed allow-list of typed operations; arbitrary shell commands are not accepted.
-- Agent updater verifies SHA-256, rejects releases older than v0.8.0, preserves the existing node credential, and restores the previous binary if the service fails after update.
+- Agent updater verifies SHA-256, rejects releases older than v0.9.0, preserves the existing node credential, and restores the previous binary if the service fails after update.
 - Panel installer provisions a dedicated PostgreSQL role/database and restricted systemd service; it avoids overwriting an existing Caddy installation.
 - Panel updater runs tests/builds, backs up the previous binary/dashboard, health-checks the restarted service, and rolls back on failed health checks.
 
@@ -31,7 +32,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## Not yet implemented
 
-- Real WireGuard, FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
+- FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
 - TCP/UDP port-forward lifecycle, firewall integration, ranges, and end-to-end forwarding verification.
 - GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
 - Mutual TLS node identity, certificate rotation, MFA, login throttling, CSRF hardening review, and full security audit.
@@ -42,12 +43,13 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## Operational release gates
 
-1. Publish the Agent release tag `v0.8.0` from GitHub Actions → Release Agent, then confirm the release contains Linux amd64, Linux arm64, and SHA256SUMS assets.
+1. Publish the Agent release tag `v0.9.0` from GitHub Actions → Release Agent, then confirm the release contains Linux amd64, Linux arm64, and SHA256SUMS assets.
 2. Install/update the panel on a clean supported Ubuntu server and confirm `/healthz`, login, database migrations, and the secret login path.
 3. Install/update Agent on two real Linux nodes; verify service capabilities and fresh heartbeats on both.
 4. Permit GRE protocol 47 and ICMP in both host/provider firewalls; create a test /31 GRE tunnel and confirm both sides become active only after verification.
-5. Add a test destination route, verify traffic reaches the intended outside-side network, then test primary failure, backup activation, primary recovery, and both-paths-down behavior.
-6. Verify rollback and recovery after Agent disconnects, command expiry, reboot, and failed updates before production use.
+5. Permit the configured WireGuard UDP port on both host/provider firewalls; update both Agents to v0.9.0, create a test tunnel, and confirm fresh handshakes on both sides.
+6. Add a test destination route, verify traffic reaches the intended outside-side network, then test primary failure, backup activation, primary recovery, and both-paths-down behavior.
+7. Verify rollback and recovery after Agent disconnects, command expiry, reboot, and failed updates before production use.
 
 ## API surface
 
