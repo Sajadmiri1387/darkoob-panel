@@ -97,7 +97,7 @@ CREATE INDEX IF NOT EXISTS idx_tunnel_pairings_expiry ON tunnel_pairings(expires
 CREATE TABLE IF NOT EXISTS node_commands (
  id BIGSERIAL PRIMARY KEY,
  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
- command_type TEXT NOT NULL CHECK (command_type IN ('health_probe')),
+ command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_rollback')),
  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','succeeded','failed','expired')),
  lease_token_hash TEXT,
