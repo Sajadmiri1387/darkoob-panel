@@ -132,6 +132,57 @@ func saaneiLoginAndList(ctx context.Context, baseURL, username, password string)
 	return envelope.Obj, nil
 }
 
+
+func decodeSaaneiObject(raw json.RawMessage) map[string]json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw,&fields)==nil { return fields }
+	var encoded string
+	if json.Unmarshal(raw,&encoded)==nil { _=json.Unmarshal([]byte(encoded),&fields) }
+	return fields
+}
+
+func sanitizeSaaneiInbounds(raw json.RawMessage) (json.RawMessage,error) {
+	var source []json.RawMessage
+	if err:=json.Unmarshal(raw,&source);err!=nil { return nil,errors.New("panel inbound list is not an array") }
+	result:=make([]map[string]any,0,len(source))
+	for _,entry:=range source {
+		fields:=decodeSaaneiObject(entry)
+		view:=map[string]any{}
+		for _,key:=range []string{"id","up","down","total","remark","enable","expiryTime","listen","port","protocol","tag"} {
+			if value,ok:=fields[key];ok { var decoded any; if json.Unmarshal(value,&decoded)==nil { view[key]=decoded } }
+		}
+		settings:=decodeSaaneiObject(fields["settings"])
+		var rawClients []json.RawMessage
+		if value,ok:=settings["clients"];ok { _=json.Unmarshal(value,&rawClients) }
+		clients:=make([]map[string]any,0,len(rawClients))
+		for _,rawClient:=range rawClients {
+			clientFields:=decodeSaaneiObject(rawClient)
+			client:=map[string]any{}
+			for _,key:=range []string{"email","enable","comment","expiryTime","totalGB","limitIp"} {
+				if value,ok:=clientFields[key];ok { var decoded any; if json.Unmarshal(value,&decoded)==nil { client[key]=decoded } }
+			}
+			clients=append(clients,client)
+		}
+		view["clients"]=clients
+		if value,ok:=fields["clientStats"];ok {
+			var rawStats []json.RawMessage
+			if json.Unmarshal(value,&rawStats)==nil {
+				stats:=make([]map[string]any,0,len(rawStats))
+				for _,rawStat:=range rawStats {
+					statFields:=decodeSaaneiObject(rawStat); stat:=map[string]any{}
+					for _,key:=range []string{"email","up","down","total","expiryTime","enable"} {
+						if v,ok:=statFields[key];ok { var decoded any; if json.Unmarshal(v,&decoded)==nil { stat[key]=decoded } }
+					}
+					stats=append(stats,stat)
+				}
+				view["clientStats"]=stats
+			}
+		}
+		result=append(result,view)
+	}
+	out,err:=json.Marshal(result);return out,err
+}
+
 func (s *Server) listSaaneiPanels(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizedRead(r) { writeJSON(w, http.StatusUnauthorized, map[string]string{"error":"unauthorized"}); return }
 	rows, err := s.db.QueryContext(r.Context(), `SELECT id::text,name,base_url,username,last_status,last_checked_at,created_at FROM saanei_panels ORDER BY name`)
@@ -183,7 +234,7 @@ func (s *Server) testSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listSaaneiInbounds(w http.ResponseWriter, r *http.Request) {
-	if !s.authorizedRead(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
+	if !s.authorizedOperator(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
 	id:=r.PathValue("id")
 	var base,username string; var encrypted []byte
 	if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&encrypted);err!=nil { writeJSON(w,404,map[string]string{"error":"panel not found"}); return }
@@ -192,9 +243,10 @@ func (s *Server) listSaaneiInbounds(w http.ResponseWriter, r *http.Request) {
 	obj,err:=saaneiLoginAndList(ctx,base,username,password)
 	if err!=nil { _,_=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET last_status='offline',last_checked_at=now() WHERE id=$1`,id); writeJSON(w,502,map[string]string{"error":"could not load inbounds from panel"}); return }
 	_,_=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET last_status='online',last_checked_at=now() WHERE id=$1`,id)
+	safeItems,sanitizeErr:=sanitizeSaaneiInbounds(obj); if sanitizeErr!=nil { writeJSON(w,502,map[string]string{"error":"panel returned an invalid inbound list"}); return }
 	w.Header().Set("Content-Type","application/json")
 	w.WriteHeader(200)
-	_,_=w.Write([]byte(`{"items":`)); _,_=w.Write(obj); _,_=w.Write([]byte("}"))
+	_,_=w.Write([]byte(`{"items":`)); _,_=w.Write(safeItems); _,_=w.Write([]byte("}"))
 }
 
 func (s *Server) deleteSaaneiPanel(w http.ResponseWriter, r *http.Request) {
