@@ -180,6 +180,10 @@ INSERT INTO panel_license(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTH
 CREATE TABLE IF NOT EXISTS panel_settings (singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK(singleton=true),product_name TEXT NOT NULL DEFAULT 'پنل دارکوب',updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS saanei_panels (id UUID PRIMARY KEY DEFAULT gen_random_uuid(),name TEXT NOT NULL,base_url TEXT NOT NULL,username TEXT NOT NULL,password_ciphertext BYTEA NOT NULL,last_status TEXT NOT NULL DEFAULT 'unknown' CHECK(last_status IN ('unknown','online','offline')),last_checked_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_saanei_panels_name ON saanei_panels(name);
+ALTER TABLE saanei_panels ADD COLUMN IF NOT EXISTS auth_mode TEXT NOT NULL DEFAULT 'password';
+ALTER TABLE saanei_panels DROP CONSTRAINT IF EXISTS saanei_panels_auth_mode_check;
+ALTER TABLE saanei_panels ADD CONSTRAINT saanei_panels_auth_mode_check CHECK(auth_mode IN ('password','api_token'));
+
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','admin','operator','viewer','partner'));
 CREATE TABLE IF NOT EXISTS partner_profiles (
