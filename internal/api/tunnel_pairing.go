@@ -32,7 +32,7 @@ func (s *Server) createTunnelWithPairCode(w http.ResponseWriter,r *http.Request)
  feature,ok:=features[q.Engine];if !ok{writeJSON(w,400,map[string]string{"error":"unsupported tunnel engine"});return}
  if !tunnelEngineImplemented(q.Engine) {writeJSON(w,http.StatusNotImplemented,map[string]string{"error":"این موتور هنوز آداپتور اجرایی ندارد؛ فعلاً GRE و WireGuard قابل نصب و تست هستند."});return}
  enabled,err:=s.featureEnabled(r,feature);if err!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":feature});return}
- cfg:=q.Config;if len(cfg)==0{cfg=[]byte("{}")};if !json.Valid(cfg){writeJSON(w,400,map[string]string{"error":"config must be valid JSON"});return};if q.Engine=="wireguard"{var wgCfg struct{InterfaceAddress string `json:"interface_address"`;PeerAllowedIPs string `json:"peer_allowed_ips"`;ListenPort int `json:"listen_port"`};if json.Unmarshal(cfg,&wgCfg)!=nil{writeJSON(w,400,map[string]string{"error":"invalid WireGuard configuration"});return};if wgCfg.ListenPort!=q.Port{writeJSON(w,400,map[string]string{"error":"WireGuard listen_port must match the selected tunnel port"});return};if _,e:=validWireGuardAddressPair(wgCfg.InterfaceAddress,wgCfg.PeerAllowedIPs);e!=nil{writeJSON(w,400,map[string]string{"error":e.Error()});return}}
+ cfg:=q.Config;if len(cfg)==0{cfg=[]byte("{}")};if !json.Valid(cfg){writeJSON(w,400,map[string]string{"error":"config must be valid JSON"});return};if q.Engine=="wireguard"{var wgCfg struct{InterfaceAddress string `json:"interface_address"`;PeerAllowedIPs string `json:"peer_allowed_ips"`;ListenPort int `json:"listen_port"`};if json.Unmarshal(cfg,&wgCfg)!=nil{writeJSON(w,400,map[string]string{"error":"invalid WireGuard configuration"});return};if wgCfg.ListenPort!=q.Port{writeJSON(w,400,map[string]string{"error":"WireGuard listen_port must match the selected tunnel port"});return};if _,e:=validWireGuardAddressPair(wgCfg.InterfaceAddress,wgCfg.PeerAllowedIPs);e!=nil{writeJSON(w,400,map[string]string{"error":e.Error()});return}};if q.Engine=="tcp-forward"{var tcpCfg struct{TargetPort int `json:"target_port"`};if json.Unmarshal(cfg,&tcpCfg)!=nil||tcpCfg.TargetPort<1||tcpCfg.TargetPort>65535{writeJSON(w,400,map[string]string{"error":"TCP Forward requires a valid destination port on the outside server"});return}}
  var address sql.NullString
  if err=s.db.QueryRowContext(r.Context(),"SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'",q.IranNodeID).Scan(&address);err!=nil{writeJSON(w,400,map[string]string{"error":"Iran server not found or disabled"});return}
  raw:=make([]byte,24);if _,err=rand.Read(raw);err!=nil{writeJSON(w,500,map[string]string{"error":"could not generate pairing code"});return}
@@ -85,6 +85,17 @@ func (s *Server) pairTunnel(w http.ResponseWriter,r *http.Request) {
   _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'wireguard_prepare',$2::jsonb,'queued',now()+interval '5 minutes'),($3,'wireguard_prepare',$4::jsonb,'queued',now()+interval '5 minutes')`,iranNodeID,string(iranPayload),q.OutsideNodeID,string(outsidePayload))
   nextStatus="applying"
  }
+ if err==nil && engine=="tcp-forward" {
+  if !iranOnline||!outsideOnline {writeJSON(w,409,map[string]string{"error":"برای اجرای TCP Forward هر دو Agent باید آنلاین باشند."});return}
+  if !agentVersionAtLeast(iranAgentVersion,"0.10.0") {writeJSON(w,409,map[string]string{"error":"برای TCP Forward باید Agent نسخه 0.10.0 یا جدیدتر روی سرور ایران نصب باشد."});return}
+  ip:=net.ParseIP(outsideAddress.String);if ip==nil||ip.To4()==nil {writeJSON(w,400,map[string]string{"error":"TCP Forward currently requires a public IPv4 address on the outside node"});return}
+  var cfg struct{TargetPort int `json:"target_port"`}
+  if json.Unmarshal(cfgRaw,&cfg)!=nil||cfg.TargetPort<1||cfg.TargetPort>65535 {writeJSON(w,400,map[string]string{"error":"invalid TCP Forward destination port"});return}
+  forwardID:="dktf"+strings.ReplaceAll(tunnelID,"-","")[:8]
+  payload,_:=json.Marshal(map[string]any{"tunnel_id":tunnelID,"forward_id":forwardID,"listen_port":port.Int64,"target_host":ip.To4().String(),"target_port":cfg.TargetPort})
+  _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'tcp_forward_apply',$2::jsonb,'queued',now()+interval '5 minutes')`,iranNodeID,string(payload))
+  nextStatus="applying"
+ }
  if err==nil && engine=="gre" {
   if !iranOnline||!outsideOnline {writeJSON(w,409,map[string]string{"error":"برای اجرای GRE هر دو Agent باید آنلاین باشند."});return}
   var cfg struct{Local string `json:"local_tunnel_ip"`;Remote string `json:"remote_tunnel_ip"`}
@@ -103,6 +114,7 @@ func (s *Server) pairTunnel(w http.ResponseWriter,r *http.Request) {
  message:="Servers paired. Engine deployment is not yet enabled for this tunnel."
  if nextStatus=="applying"&&engine=="gre"{message="GRE apply commands queued on both nodes. The tunnel becomes active only after both Agents confirm success."}
  if nextStatus=="applying"&&engine=="wireguard"{message="WireGuard key generation queued on both nodes. Private keys remain on their respective servers; activation follows peer verification."}
+ if nextStatus=="applying"&&engine=="tcp-forward"{message="TCP Forward listener deployment queued on the Iran node; activation follows a successful listener bind."}
  writeJSON(w,200,map[string]any{"id":tunnelID,"status":nextStatus,"iran_node_id":iranNodeID,"outside_node_id":q.OutsideNodeID,"engine":engine,"message":message})
 }
 
@@ -126,4 +138,4 @@ func encodePairCode(raw []byte)string {
 
 // tunnelEngineImplemented is deliberately allow-listed: pairing must never
 // imply that an engine is deployable before its Agent adapter exists.
-func tunnelEngineImplemented(engine string) bool { return engine == "gre" || engine == "wireguard" }
+func tunnelEngineImplemented(engine string) bool { return engine == "gre" || engine == "wireguard" || engine == "tcp-forward" }
