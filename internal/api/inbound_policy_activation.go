@@ -18,7 +18,7 @@ func (s *Server) applyInboundPolicy(w http.ResponseWriter,r *http.Request) {
  var policyID,nodeID,mode,tag,tunnelID string;var mark sql.NullInt64;var backupJSON []byte
  if err:=s.db.QueryRowContext(r.Context(),`SELECT id::text,node_id,mode,inbound_tag,COALESCE(primary_tunnel_id::text,''),fwmark,backup_tunnel_ids FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2`,panelID,inboundID).Scan(&policyID,&nodeID,&mode,&tag,&tunnelID,&mark,&backupJSON);err!=nil { writeJSON(w,404,map[string]string{"error":"inbound policy draft not found"});return }
  if mode=="direct" {
-  res,err:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='active',xray_status='direct',agent_status='not_required',health_state='direct',last_error='',updated_at=now() WHERE id=$1::uuid AND state IN ('draft','failed')`,policyID)
+  res,err:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='active',xray_status='direct',agent_status='not_required',health_state='direct',primary_recovery_count=0,last_active_tunnel_id=NULL,last_error='',updated_at=now() WHERE id=$1::uuid AND state IN ('draft','failed')`,policyID)
   if err!=nil { writeJSON(w,500,map[string]string{"error":"could not activate direct policy"});return };affected,_:=res.RowsAffected();if affected==0{writeJSON(w,409,map[string]string{"error":"policy is not in an editable draft state"});return }
   writeJSON(w,200,map[string]any{"id":policyID,"state":"active","mode":"direct","message":"Direct uses the node's normal routing table; no Xray or Agent route mutation was required."});return
  }
@@ -27,7 +27,7 @@ func (s *Server) applyInboundPolicy(w http.ResponseWriter,r *http.Request) {
  tunnel,err:=s.resolvePolicyTunnel(ctx,tunnelID,nodeID);if err!=nil { writeJSON(w,409,map[string]string{"error":err.Error()});return }
  var backups []string;if json.Unmarshal(backupJSON,&backups)!=nil||len(backups)>3{writeJSON(w,409,map[string]string{"error":"backup tunnel configuration is invalid"});return};seenBackups:=map[string]bool{tunnelID:true};for _,backupID:=range backups{if backupID==""||seenBackups[backupID]{writeJSON(w,409,map[string]string{"error":"backup tunnel list contains duplicates"});return};seenBackups[backupID]=true;if _,e:=s.resolvePolicyTunnel(ctx,backupID,nodeID);e!=nil{writeJSON(w,409,map[string]string{"error":"backup GRE tunnel is no longer ready: "+e.Error()});return}}
  var online bool;var version string
- if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.13.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.13.0 or newer"});return }
+ if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.14.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.14.0 or newer"});return }
  payload,_:=json.Marshal(map[string]any{"policy_id":policyID,"panel_id":panelID,"inbound_id":inboundID,"inbound_tag":tag,"tunnel_id":tunnel.ID,"interface":tunnel.Interface,"peer_ip":tunnel.PeerIP,"fwmark":mark.Int64})
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil { writeJSON(w,500,map[string]string{"error":"database error"});return };defer tx.Rollback()
  var state string
@@ -51,11 +51,11 @@ func (s *Server) processInboundPolicyCommandAck(ctx context.Context,tx *sql.Tx,n
   return err
  case "inbound_policy_route_failover_check":
   if status!="succeeded" { _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='check_failed',last_error=$3,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='active'`,meta.PolicyID,nodeID,inboundPolicyError(result));return err }
-  var report struct{HealthState string `json:"health_state"`;ActiveTunnelID string `json:"active_tunnel_id"`}
+  var report struct{HealthState string `json:"health_state"`;ActiveTunnelID string `json:"active_tunnel_id"`;PrimaryRecoveryCount int `json:"primary_recovery_count"`}
   if json.Unmarshal(result,&report)!=nil||report.HealthState=="" { report.HealthState="check_failed" }
   activeID:=report.ActiveTunnelID;if activeID==""{activeID=meta.LastActiveTunnelID}
   lastError:="";if report.HealthState=="all_down"{lastError="All configured GRE paths are unreachable; inbound traffic is fail-closed"}
-  _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state=$3,last_active_tunnel_id=NULLIF($4,'')::uuid,last_health_check_at=now(),next_health_check_at=now()+interval '30 seconds',last_error=$5,updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='active'`,meta.PolicyID,nodeID,report.HealthState,activeID,lastError)
+  _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state=$3,last_active_tunnel_id=NULLIF($4,'')::uuid,primary_recovery_count=$6,last_health_check_at=now(),next_health_check_at=now()+interval '30 seconds',last_error=$5,updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='active'`,meta.PolicyID,nodeID,report.HealthState,activeID,lastError,report.PrimaryRecoveryCount)
   return err
  case "inbound_policy_route_remove":
   if status=="succeeded"&&meta.DeletePolicy { _,err:=tx.ExecContext(ctx,"DELETE FROM saanei_inbound_policies WHERE id=$1::uuid AND node_id=$2 AND state='removing'",meta.PolicyID,nodeID);return err }
