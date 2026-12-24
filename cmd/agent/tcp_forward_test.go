@@ -80,6 +80,11 @@ func TestTCPForwardRelaysTrafficAndRollsBack(t *testing.T) {
 		"target_port": float64(targetPort),
 	}
 	if err := applyTCPForward(payload); err != nil { t.Fatalf("apply TCP forward: %v", err) }
+	// Simulate an Agent restart: close the listener but retain the persisted state.
+	tcpForwardMu.Lock()
+	if current := tcpForwardHandles["dktf1234abcd"]; current != nil { _ = current.listener.Close(); delete(tcpForwardHandles, "dktf1234abcd") }
+	tcpForwardMu.Unlock()
+	if err := restoreTCPForwardState(); err != nil { t.Fatalf("restore TCP forward after restart: %v", err) }
 	defer func() { _ = rollbackTCPForward(map[string]any{"forward_id":"dktf1234abcd"}) }()
 	conn, err := net.DialTimeout("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort)), 2*time.Second)
 	if err != nil { t.Fatalf("connect to forward listener: %v", err) }
