@@ -38,6 +38,12 @@ command -v go >/dev/null || fail "Go نصب نیست."
 command -v node >/dev/null || fail "Node.js نصب نیست."
 command -v npm >/dev/null || fail "npm نصب نیست."
 command -v curl >/dev/null || fail "curl نصب نیست."
+command -v openssl >/dev/null || fail "openssl نصب نیست."
+if ! grep -q '^PANEL_ENCRYPTION_KEY=' "$ENV_FILE"; then
+  echo "[دارکوب] ایجاد کلید رمزنگاری اتصال پنل‌های سنایی..."
+  printf '\\nPANEL_ENCRYPTION_KEY=%s\\n' "$(openssl rand -hex 32)" >> "$ENV_FILE"
+  chown root:darkoob "$ENV_FILE"; chmod 0640 "$ENV_FILE"
+fi
 
 cp -a "$BIN" "$BACKUP_BIN"
 if [[ -d "$APP/web/dist" ]]; then cp -a "$APP/web/dist" "$BACKUP_DIST"; HAD_DIST=1; fi
