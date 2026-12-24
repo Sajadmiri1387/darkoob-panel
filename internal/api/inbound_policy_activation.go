@@ -62,6 +62,7 @@ func (s *Server) runInboundPolicyWorker() {
  for range ticker.C {
   ctx,cancel:=context.WithTimeout(context.Background(),75*time.Second)
   _=s.processNextInboundPolicy(ctx)
+  _=s.processNextInboundPolicyRemoval(ctx)
   cancel()
  }
 }
