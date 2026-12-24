@@ -27,6 +27,7 @@ type cloudflareConnection struct {
  UpdatedAt time.Time `json:"updated_at"`
 }
 
+var cloudflareAPIBaseURL="https://api.cloudflare.com/client/v4"
 var cloudflareDomainPattern=regexp.MustCompile(`^(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 func (s *Server) encryptCloudflareToken(value string)([]byte,error){
  if len(s.saaneiKey)!=32{return nil,errors.New("secret encryption key is unavailable")}
@@ -51,7 +52,7 @@ type cloudflareEnvelope struct{
 func cloudflareCall(ctx context.Context,token,method,path string,body any)(json.RawMessage,error){
  var reader io.Reader
  if body!=nil{b,err:=json.Marshal(body);if err!=nil{return nil,err};reader=strings.NewReader(string(b))}
- req,err:=http.NewRequestWithContext(ctx,method,"https://api.cloudflare.com/client/v4"+path,reader);if err!=nil{return nil,err}
+ req,err:=http.NewRequestWithContext(ctx,method,cloudflareAPIBaseURL+path,reader);if err!=nil{return nil,err}
  req.Header.Set("Authorization","Bearer "+token);req.Header.Set("Accept","application/json")
  if body!=nil{req.Header.Set("Content-Type","application/json")}
  client:=&http.Client{Timeout:15*time.Second}
