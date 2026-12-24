@@ -8,6 +8,9 @@ import (
  "log"
  "net/http"
  "net/url"
+ "net"
+ "os/exec"
+ "regexp"
  "os"
  "path/filepath"
  "runtime"
@@ -74,6 +77,10 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
  switch cmd.Type {
  case "health_probe":
   result["health"]="ok";result["os"]=runtime.GOOS;result["architecture"]=runtime.GOARCH
+ case "gre_apply":
+  if err:=applyGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_interface_up"}
+ case "gre_rollback":
+  if err:=rollbackGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_interface_removed"}
  default:
   status="failed";result["error"]="unsupported command type"
  }
@@ -97,4 +104,54 @@ func enroll(client *http.Client,apiURL,token string,info nodeInfo)(string,error)
  if resp.StatusCode>=300{return "",fmt.Errorf("server returned %s: %s",resp.Status,result.Error)}
  if result.NodeToken==""{return "",fmt.Errorf("server did not return a node credential")}
  return result.NodeToken,nil
+}
+
+var greIfName = regexp.MustCompile(`^dkgre[0-9a-f]{8}$`)
+
+func runIP(args ...string) error {
+ ip,err:=exec.LookPath("ip");if err!=nil{return fmt.Errorf("iproute2 is not installed")}
+ out,err:=exec.Command(ip,args...).CombinedOutput()
+ if err!=nil{return fmt.Errorf("ip %s failed: %s",strings.Join(args," "),strings.TrimSpace(string(out)))}
+ return nil
+}
+func stringField(p map[string]any,k string) string {v,_:=p[k].(string);return strings.TrimSpace(v)}
+func validateGRE(p map[string]any)(iface,localPublic,remotePublic,localTunnel,remoteTunnel string,err error){
+ iface=stringField(p,"interface");localPublic=stringField(p,"local_public_ip");remotePublic=stringField(p,"remote_public_ip");localTunnel=stringField(p,"local_tunnel_ip");remoteTunnel=stringField(p,"remote_tunnel_ip")
+ if !greIfName.MatchString(iface){err=fmt.Errorf("invalid GRE interface name");return}
+ for name,value:=range map[string]string{"local public IP":localPublic,"remote public IP":remotePublic,"local tunnel IP":localTunnel,"remote tunnel IP":remoteTunnel}{
+  ip:=net.ParseIP(value);if ip==nil||ip.To4()==nil{err=fmt.Errorf("%s must be an IPv4 address",name);return}
+ }
+ if localPublic==remotePublic||localTunnel==remoteTunnel{err=fmt.Errorf("GRE endpoints must use different addresses");return}
+ return
+}
+func applyGRE(p map[string]any)error{
+ iface,localPub,remotePub,localTun,remoteTun,err:=validateGRE(p);if err!=nil{return err}
+ // Require CAP_NET_ADMIN before changing network state.
+ data,err:=os.ReadFile("/proc/self/status");if err!=nil{return fmt.Errorf("cannot verify network capabilities: %w",err)}
+ capable:=false
+ for _,line:=range strings.Split(string(data),"\n"){if strings.HasPrefix(line,"CapEff:"){var value uint64;_,scanErr:=fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(line,"CapEff:")),"%x",&value);if scanErr==nil{capable=value&(1<<12)!=0};break}}
+ if !capable{return fmt.Errorf("Agent lacks CAP_NET_ADMIN; reinstall/update Agent service with network capability enabled")}
+ created:=false
+ showErr:=runIP("tunnel","show","dev",iface)
+ if showErr!=nil{
+  if err=runIP("tunnel","add","dev",iface,"mode","gre","local",localPub,"remote",remotePub,"ttl","255");err!=nil{return err}
+  created=true
+ }else{
+  out,e:=exec.Command("ip","tunnel","show","dev",iface).CombinedOutput();if e!=nil{return e}
+  text:=string(out);if !strings.Contains(text,"local "+localPub)||!strings.Contains(text,"remote "+remotePub){return fmt.Errorf("GRE interface exists with different endpoints; refusing to overwrite it")}
+ }
+ if err=runIP("-4","addr","replace",localTun+"/31","peer",remoteTun+"/32","dev",iface);err!=nil{if created{_=runIP("link","delete",iface)};return err}
+ if err=runIP("link","set","dev",iface,"up");err!=nil{if created{_=runIP("link","delete",iface)};return err}
+ return nil
+}
+func rollbackGRE(p map[string]any)error{
+ iface:=stringField(p,"interface");if !greIfName.MatchString(iface){return fmt.Errorf("invalid GRE interface name")}
+ err:=runIP("link","delete",iface)
+ if err!=nil{
+  // Deleting an already absent interface is an idempotent successful rollback.
+  out,e:=exec.Command("ip","link","show","dev",iface).CombinedOutput()
+  if e!=nil && strings.Contains(strings.ToLower(string(out)),"does not exist"){return nil}
+  return err
+ }
+ return nil
 }
