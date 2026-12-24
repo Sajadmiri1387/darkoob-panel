@@ -2,7 +2,6 @@ package api
 
 import (
  "context"
- "database/sql"
  "errors"
  "fmt"
 )
@@ -57,4 +56,3 @@ func (s *Server) verifyInboundPolicyXray(ctx context.Context,panelID,inboundTag 
  return false,nil
 }
 
-var _ = sql.ErrNoRows
