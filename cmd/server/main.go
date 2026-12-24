@@ -204,6 +204,63 @@ CREATE INDEX IF NOT EXISTS idx_partner_resource_access_lookup ON partner_resourc
 CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_saanei_panel_exclusive ON partner_resource_access(resource_id) WHERE resource_type='saanei_panel';
 ALTER TABLE tunnels ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 
+
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS commission_balance NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK(commission_balance>=0);
+CREATE TABLE IF NOT EXISTS partner_customers (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ phone TEXT NOT NULL DEFAULT '',
+ email TEXT NOT NULL DEFAULT '',
+ note TEXT NOT NULL DEFAULT '',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_partner_customers_owner ON partner_customers(partner_user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS partner_price_list (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ service_key TEXT NOT NULL,
+ service_name TEXT NOT NULL,
+ sale_price NUMERIC(18,2) NOT NULL CHECK(sale_price>=0),
+ partner_cost NUMERIC(18,2) NOT NULL CHECK(partner_cost>=0 AND partner_cost<=sale_price),
+ commission_rate NUMERIC(5,2) NOT NULL DEFAULT 100 CHECK(commission_rate>=0 AND commission_rate<=100),
+ enabled BOOLEAN NOT NULL DEFAULT true,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(partner_user_id,service_key)
+);
+CREATE TABLE IF NOT EXISTS partner_sales (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ customer_id UUID NOT NULL REFERENCES partner_customers(id) ON DELETE RESTRICT,
+ service_key TEXT NOT NULL,
+ service_name TEXT NOT NULL,
+ quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 10000),
+ sale_price NUMERIC(18,2) NOT NULL,
+ partner_cost NUMERIC(18,2) NOT NULL,
+ total_amount NUMERIC(18,2) NOT NULL,
+ cost_amount NUMERIC(18,2) NOT NULL,
+ commission_rate NUMERIC(5,2) NOT NULL,
+ commission_amount NUMERIC(18,2) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_partner_sales_owner_date ON partner_sales(partner_user_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_partner_sales_customer ON partner_sales(customer_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS partner_ledger (
+ id BIGSERIAL PRIMARY KEY,
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ entry_type TEXT NOT NULL CHECK(entry_type IN ('sale','adjustment')),
+ wallet_delta NUMERIC(18,2) NOT NULL DEFAULT 0,
+ commission_delta NUMERIC(18,2) NOT NULL DEFAULT 0,
+ wallet_balance_after NUMERIC(18,2) NOT NULL,
+ commission_balance_after NUMERIC(18,2) NOT NULL,
+ description TEXT NOT NULL,
+ reference_id UUID,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_partner_ledger_owner_date ON partner_ledger(partner_user_id,created_at DESC,id DESC);
+
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {
