@@ -46,3 +46,21 @@ func (s *Server) updateSaaneiInbound(w http.ResponseWriter,r *http.Request){
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  writeJSON(w,200,map[string]string{"status":"updated","warning":"3X-UI keeps the existing client list and enable flag when replacing inbound configuration."})
 }
+
+func (s *Server) getSaaneiInboundConfig(w http.ResponseWriter,r *http.Request){
+ if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"operator role required"});return}
+ panelID,inboundID:=r.PathValue("id"),strings.TrimSpace(r.PathValue("inboundID"))
+ if _,err:=strconv.ParseInt(inboundID,10,64);err!=nil{writeJSON(w,400,map[string]string{"error":"inbound id must be numeric"});return}
+ base,client,_,err:=s.saaneiPanelSession(r,panelID);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/get/"+inboundID,"",nil,"")
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach inbound API"});return}
+ defer resp.Body.Close()
+ body,err:=io.ReadAll(io.LimitReader(resp.Body,4<<20));if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read inbound config"});return}
+ var envelope saaneiEnvelope
+ if resp.StatusCode<200||resp.StatusCode>=300||json.Unmarshal(body,&envelope)!=nil||!envelope.Success||len(envelope.Obj)==0{writeJSON(w,502,map[string]string{"error":"inbound configuration could not be loaded"});return}
+ w.Header().Set("Cache-Control","no-store")
+ w.Header().Set("Content-Type","application/json")
+ w.WriteHeader(200)
+ _,_=w.Write(envelope.Obj)
+}
