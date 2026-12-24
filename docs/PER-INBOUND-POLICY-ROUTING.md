@@ -2,7 +2,7 @@
 
 ## Status
 
-Design contract only. This document does **not** claim that per-inbound routing is implemented. The current GRE route manager is destination-CIDR/host-level routing and remains unchanged.
+Partial implementation in progress. Agent-side fwmark route apply/remove primitives and pure Xray config mutation helpers now exist on the feature branch, with unit tests. They are not yet connected by policy CRUD/reconciliation APIs, and no UI or live routing workflow is enabled. The current GRE route manager remains destination-CIDR/host-level routing.
 
 ## Required operator experience
 
@@ -82,4 +82,4 @@ All create/update/delete operations must be idempotent and transactional at the 
 
 ## Current implementation boundary
 
-The existing `gre_route_apply` / `gre_route_remove` commands match destination CIDRs using one shared table and priority. They are useful for explicit host-level network routes, but they are not an implementation of this contract. The existing builder must continue to label them as host-level until this entire acceptance contract passes.
+The existing `gre_route_apply` / `gre_route_remove` commands match destination CIDRs using one shared table and priority. They remain host-level routes. New `inbound_policy_route_apply` / `inbound_policy_route_remove` Agent commands can create a dedicated fwmark table, but the control plane does not yet allocate or orchestrate those policies. Pure Xray config helpers can add/remove a managed freedom outbound with `sockopt.mark` and a matching inbound-tag rule while preserving unrelated configuration, but they are not yet called by panel API handlers. The existing builder must continue to label host-level routes accurately until the full end-to-end acceptance contract passes.
