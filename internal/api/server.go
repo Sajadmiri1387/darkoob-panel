@@ -70,7 +70,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
 func (s *Server) health(w http.ResponseWriter,r *http.Request) {
  ctx,cancel:=context.WithTimeout(r.Context(),2*time.Second); defer cancel()
  if err:=s.db.PingContext(ctx); err!=nil {writeJSON(w,http.StatusServiceUnavailable,map[string]any{"ok":false,"database":"unavailable"});return}
- writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"darkoob-panel-api","database":"connected","version":"0.6.0"})
+ writeJSON(w,http.StatusOK,map[string]any{"ok":true,"service":"darkoob-panel-api","database":"connected","version":"0.7.0"})
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
