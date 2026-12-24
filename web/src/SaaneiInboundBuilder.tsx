@@ -7,7 +7,7 @@ type Created={inbound_id:number;port:number;server_name:string;dest:string;publi
 export default function SaaneiInboundBuilder(){
  const [panels,setPanels]=useState<Panel[]>([]),[panelID,setPanelID]=useState('')
  const [remark,setRemark]=useState('Direct · VLESS Reality'),[port,setPort]=useState('443'),[dest,setDest]=useState('www.microsoft.com:443'),[sni,setSni]=useState('www.microsoft.com')
- const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[created,setCreated]=useState<Created|null>(null)
+ const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[scanResults,setScanResults]=useState<Candidate[]>([]),[message,setMessage]=useState(''),[created,setCreated]=useState<Created|null>(null)
  useEffect(()=>{fetch('/api/v1/saanei/panels',{credentials:'include'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'دریافت پنل‌ها ناموفق بود');setPanels(d.items||[]);if(d.items?.length)setPanelID(d.items[0].id)}).catch(e=>setMessage(e.message))},[])
  async function scanTargets(){
   if(!panelID){setMessage('ابتدا پنل سنایی را انتخاب کن.');return}
