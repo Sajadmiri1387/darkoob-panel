@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Copy, KeyRound, Plus, RefreshCw, TicketCheck } from 'lucide-react'
+import { Copy, Plus, RefreshCw, TicketCheck } from 'lucide-react'
 
 export default function TunnelSales(){
  const [panels,setPanels]=useState<any[]>([]),[inbounds,setInbounds]=useState<any[]>([]),[codes,setCodes]=useState<any[]>([])
