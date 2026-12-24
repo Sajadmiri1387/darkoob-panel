@@ -70,7 +70,7 @@ func (s *Server) resolvePolicyTunnelForHealth(ctx context.Context,tunnelID,local
  var engine,status,localID string;var raw []byte
  err:=s.db.QueryRowContext(ctx,`SELECT t.engine,t.status,l.node_id,t.config FROM tunnels t JOIN tunnel_endpoints l ON l.tunnel_id=t.id AND l.side='local' WHERE t.id=$1::uuid`,tunnelID).Scan(&engine,&status,&localID,&raw)
  if err!=nil{return inboundPolicyTunnel{},errors.New("GRE tunnel record is unavailable")}
- if engine!="gre"||(status!="active"&&status!="degraded")||localID!=localNode{return inboundPolicyTunnel{},errors.New("GRE tunnel is not attached to this Iran node")}
+ if engine!="gre"||(status!="active"&&status!="degraded"&&status!="failed")||localID!=localNode{return inboundPolicyTunnel{},errors.New("GRE tunnel is not attached to this Iran node")}
  var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
  if json.Unmarshal(raw,&cfg)!=nil{return inboundPolicyTunnel{},errors.New("GRE tunnel configuration is invalid")}
  ip:=net.ParseIP(strings.TrimSpace(cfg.RemoteTunnelIP));if ip==nil||ip.To4()==nil{return inboundPolicyTunnel{},errors.New("GRE remote tunnel IPv4 address is invalid")}
