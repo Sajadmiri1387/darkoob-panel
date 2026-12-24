@@ -92,7 +92,7 @@ func (s *Server) applyXrayForInboundPolicy(ctx context.Context,policyID,panelID,
  saved=true
  if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,saved)}
  runtime,err:=saaneiRunningXrayConfig(ctx,client,base,csrf);if err==nil{err=hasManagedXrayInboundPolicy(runtime,inboundTag,mark)}
- if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),saved)}
+ if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,saved)}
  _,err=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state='active',xray_status='verified',agent_status='installed',last_error='',updated_at=now() WHERE id=$1::uuid AND state='applying'`,policyID)
  return err
 }
