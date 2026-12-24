@@ -3,6 +3,10 @@ package api
 import (
  "context"
  "encoding/json"
+ "errors"
+ "io"
+ "net"
+ "regexp"
  "net/http"
  "net/url"
  "sort"
@@ -28,9 +32,54 @@ type realityTargetResult struct{
 func (s *Server) scanSaaneiRealityTargets(w http.ResponseWriter,r *http.Request){
  if !s.authorizedOperator(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"operator role required"});return}
  var q struct{Targets string `json:"targets"`}
- if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil&&err.Error()!="EOF"{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil&&!errors.Is(err,io.EOF){writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
  q.Targets=strings.TrimSpace(q.Targets)
  if len(q.Targets)>2048||strings.ContainsAny(q.Targets,"\r\n"){writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid target list"});return}
+ if q.Targets!=""{
+  parts:=strings.Split(q.Targets,",")
+  if len(parts)>12{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"at most 12 REALITY targets can be scanned"});return}
+  hostPattern:=regexp.MustCompile(`^[a-zA-Z0-9.-]{1,253}package api
+
+import (
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "net"
+ "regexp"
+ "net/http"
+ "net/url"
+ "sort"
+ "strings"
+ "time"
+)
+
+type realityTargetResult struct{
+ Target string `json:"target"`
+ Host string `json:"host"`
+ IP string `json:"ip,omitempty"`
+ Port int `json:"port"`
+ LatencyMS float64 `json:"latency_ms"`
+ Feasible bool `json:"feasible"`
+ TLSVersion string `json:"tls_version,omitempty"`
+ H2 bool `json:"h2"`
+ X25519 bool `json:"x25519"`
+ CertValid bool `json:"cert_valid"`
+ Reason string `json:"reason,omitempty"`
+ ServerNames []string `json:"server_names,omitempty"`
+}
+
+func (s *Server) scanSaaneiRealityTargets(w http.ResponseWriter,r *http.Request){
+ if !s.authorizedOperator(r){writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"operator role required"});return}
+ var q struct{Targets string `json:"targets"`}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil&&!errors.Is(err,io.EOF){writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
+)
+  for _,part:=range parts{
+   part=strings.TrimSpace(part);host:=part
+   if strings.Contains(part,":"){h,p,e:=net.SplitHostPort(part);if e!=nil||p!="443"{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"targets must use port 443"});return};host=h}
+   if strings.Contains(host,"/")||net.ParseIP(host)==nil&&!hostPattern.MatchString(host){writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid REALITY target host"});return}
+  }
+ }
  base,client,csrf,err:=s.saaneiPanelSession(r,r.PathValue("id"));if err!=nil{writeJSON(w,http.StatusForbidden,map[string]string{"error":err.Error()});return}
  ctx,cancel:=context.WithTimeout(r.Context(),60*time.Second);defer cancel()
  form:=url.Values{};if q.Targets!=""{form.Set("targets",q.Targets)}
