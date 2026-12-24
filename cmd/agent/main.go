@@ -193,6 +193,9 @@ func applyGRERoute(p map[string]any)error{
   if strings.Contains(normalized,"to "+cidr)&&strings.Contains(normalized,"lookup "+greRouteTable){exact=true;continue}
   return fmt.Errorf("policy rule priority %s is already occupied; refusing to overwrite it",greRoutePriority)
  }
+ routeOut,routeErr:=exec.Command("ip","-4","route","show","table",greRouteTable,"exact",cidr).CombinedOutput()
+ if routeErr!=nil{return fmt.Errorf("could not inspect Darkoob route table: %s",strings.TrimSpace(string(routeOut)))}
+ if strings.TrimSpace(string(routeOut))!=""&&!strings.Contains(string(routeOut),"proto 186"){return fmt.Errorf("destination already has a route not owned by Darkoob in table %s; refusing to overwrite it",greRouteTable)}
  if !exact{
   if err=runIP("-4","rule","add","priority",greRoutePriority,"to",cidr,"lookup",greRouteTable);err!=nil{return err}
  }
@@ -211,11 +214,12 @@ func removeGRERoute(p map[string]any)error{
   if e!=nil{return fmt.Errorf("could not inspect policy rules during removal: %s",strings.TrimSpace(string(out)))}
   if strings.Contains(string(out),greRoutePriority+":")&&strings.Contains(string(out),"to "+cidr){return ruleErr}
  }
- routeErr:=runIP("-4","route","del",cidr,"table",greRouteTable)
- if routeErr!=nil{
-  out,e:=exec.Command("ip","-4","route","show","table",greRouteTable).CombinedOutput()
-  if e!=nil{return fmt.Errorf("could not inspect route table during removal: %s",strings.TrimSpace(string(out)))}
-  if strings.Contains(string(out),cidr){return routeErr}
+ out,e:=exec.Command("ip","-4","route","show","table",greRouteTable,"exact",cidr).CombinedOutput()
+ if e!=nil{return fmt.Errorf("could not inspect route table during removal: %s",strings.TrimSpace(string(out)))}
+ existing:=strings.TrimSpace(string(out))
+ if existing!=""{
+  if !strings.Contains(existing,"proto 186"){return fmt.Errorf("route in table %s is not owned by Darkoob; refusing to delete it",greRouteTable)}
+  if err=runIP("-4","route","del",cidr,"table",greRouteTable,"proto","186");err!=nil{return err}
  }
  return nil
 }
