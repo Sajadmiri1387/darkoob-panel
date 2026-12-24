@@ -18,6 +18,20 @@ The Agent accepts only these enumerated command types; it never executes shell t
 
 An `active` GRE state means both interfaces are up and both peer probes passed at activation time. It does not imply that a default route or application traffic has been redirected.
 
+
+## GRE route management — explicit destination networks
+
+The first route manager applies selected IPv4 destination networks on the Iran-side Agent through the remote GRE peer. It uses a dedicated policy-routing table (42000), rule priority (42000), and route protocol marker (186). Existing rules at that priority and routes not marked as Darkoob-owned are never overwritten or removed.
+
+- Only IPv4 CIDRs with prefix length /8 through /32 are accepted.
+- The default route and very broad prefixes are rejected.
+- Route changes are sent as typed `gre_route_apply` / `gre_route_remove` commands; no shell strings are accepted.
+- The panel records `applying`, `active`, `removing`, `failed`, and `degraded` states from Agent acknowledgements.
+- The Agent refuses to replace or delete a route in the dedicated table unless it is marked with protocol 186.
+- The route manager does not alter the system default route and does not provide automatic failover yet.
+
+Routes are currently installed on the Iran-side node only, with the remote GRE tunnel address as next hop. The remote network must be reachable through the outside-side server's existing routing configuration.
+
 ## Remaining adapters
 
 | Engine | Planned role | Status |
