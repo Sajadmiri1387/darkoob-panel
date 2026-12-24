@@ -236,23 +236,20 @@ func checkGRERouteFailover(p map[string]any)(map[string]any,error){
  iface,cidr,peer,err:=validateGRERoute(p);if err!=nil{return nil,err}
  primaryTunnel:=stringField(p,"tunnel_id");activeTunnel:=stringField(p,"active_tunnel_id")
  if primaryTunnel==""||activeTunnel==""{return nil,fmt.Errorf("primary or active tunnel identity is missing")}
- type backupPath struct{TunnelID string `json:"tunnel_id"`;Interface string `json:"interface"`;PeerIP string `json:"peer_ip"`}
- backups:=make([]backupPath,0,5)
+
+ backups:=make([]greBackupPath,0,5)
  if raw,ok:=p["backup_paths"].([]any);ok {
   if len(raw)>5{return nil,fmt.Errorf("at most five backup paths are supported")}
-  for _,item:=range raw {m,ok:=item.(map[string]any);if !ok{return nil,fmt.Errorf("invalid backup path payload")};b:=backupPath{TunnelID:stringField(m,"tunnel_id"),Interface:stringField(m,"interface"),PeerIP:stringField(m,"peer_ip")};if b.TunnelID==""||!greIfName.MatchString(b.Interface)||net.ParseIP(b.PeerIP)==nil||net.ParseIP(b.PeerIP).To4()==nil{return nil,fmt.Errorf("backup GRE path is incomplete or invalid")};if b.TunnelID==primaryTunnel{return nil,fmt.Errorf("primary tunnel cannot be its own backup")};for _,old:=range backups{if old.TunnelID==b.TunnelID{return nil,fmt.Errorf("duplicate backup tunnel")}};backups=append(backups,b)}
+  for _,item:=range raw {m,ok:=item.(map[string]any);if !ok{return nil,fmt.Errorf("invalid backup path payload")};b:=greBackupPath{TunnelID:stringField(m,"tunnel_id"),Interface:stringField(m,"interface"),PeerIP:stringField(m,"peer_ip")};if b.TunnelID==""||!greIfName.MatchString(b.Interface)||net.ParseIP(b.PeerIP)==nil||net.ParseIP(b.PeerIP).To4()==nil{return nil,fmt.Errorf("backup GRE path is incomplete or invalid")};if b.TunnelID==primaryTunnel{return nil,fmt.Errorf("primary tunnel cannot be its own backup")};for _,old:=range backups{if old.TunnelID==b.TunnelID{return nil,fmt.Errorf("duplicate backup tunnel")}};backups=append(backups,b)}
  } else {
   // Backward compatibility with Agent 0.7.x payloads.
   id,iface,ip:=stringField(p,"backup_tunnel_id"),stringField(p,"backup_interface"),stringField(p,"backup_peer_ip")
-  if id!=""||iface!=""||ip!="" {if id==""||!greIfName.MatchString(iface)||net.ParseIP(ip)==nil||net.ParseIP(ip).To4()==nil{return nil,fmt.Errorf("legacy backup GRE path is incomplete")};backups=append(backups,backupPath{TunnelID:id,Interface:iface,PeerIP:ip})}
+  if id!=""||iface!=""||ip!="" {if id==""||!greIfName.MatchString(iface)||net.ParseIP(ip)==nil||net.ParseIP(ip).To4()==nil{return nil,fmt.Errorf("legacy backup GRE path is incomplete")};backups=append(backups,greBackupPath{TunnelID:id,Interface:iface,PeerIP:ip})}
  }
  if len(backups)==0{return nil,fmt.Errorf("at least one backup GRE path is required")}
- primaryOK:=probeGREPeer(iface,peer);backupOK:=false
+ primaryOK:=probeGREPeer(iface,peer);selected,found,backupOK:=selectFirstReachableBackup(backups,probeGREPeer)
  targetTunnel,targetIface,targetPeer,state:=primaryTunnel,iface,peer,"primary"
- if !primaryOK {
-  state="both_down"
-  for _,b:=range backups {if probeGREPeer(b.Interface,b.PeerIP){backupOK=true;targetTunnel=b.TunnelID;targetIface=b.Interface;targetPeer=b.PeerIP;state="backup";break}}
- } else { for _,b:=range backups {if probeGREPeer(b.Interface,b.PeerIP){backupOK=true}} }
+ if !primaryOK { state="both_down";if found{targetTunnel=selected.TunnelID;targetIface=selected.Interface;targetPeer=selected.PeerIP;state="backup"} }
  if state!="both_down"&&targetTunnel!=activeTunnel {
   routeOut,inspectErr:=exec.Command("ip","-4","route","show","table",greRouteTable,"exact",cidr).CombinedOutput()
   if inspectErr!=nil{return nil,fmt.Errorf("could not inspect Darkoob route before failover: %s",strings.TrimSpace(string(routeOut)))}
