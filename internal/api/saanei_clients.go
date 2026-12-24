@@ -1,0 +1,140 @@
+package api
+
+import (
+ "context"
+ "crypto/rand"
+ "database/sql"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "net/http"
+ "net/url"
+ "strconv"
+ "strings"
+ "time"
+)
+
+func (s *Server) saaneiPanelSession(r *http.Request,id string)(string,*http.Client,string,error){
+ user,ok:=s.sessionUser(r)
+ if !ok{return "",nil,"",errors.New("unauthorized")}
+ if user.Role!="owner"&&user.Role!="admin"&&user.Role!="operator"&&!(user.Role=="partner"&&s.partnerHasResource(r,user.ID,"saanei_panel",id)){
+  return "",nil,"",errors.New("panel is not assigned to this account")
+ }
+ var base,username string;var cipher []byte
+ if err:=s.db.QueryRowContext(r.Context(),\`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1\`,id).Scan(&base,&username,&cipher);err!=nil{return "",nil,"",errors.New("panel not found")}
+ password,err:=s.decryptSaaneiSecret(cipher);if err!=nil{return "",nil,"",errors.New("could not decrypt saved panel credentials")}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ client,csrf,err:=saaneiLogin(ctx,base,username,password)
+ if err!=nil{return "",nil,"",err}
+ return base,client,csrf,nil
+}
+
+func saaneiMutationResult(resp *http.Response)error{
+ defer resp.Body.Close()
+ body,err:=io.ReadAll(io.LimitReader(resp.Body,2<<20));if err!=nil{return errors.New("could not read panel response")}
+ if resp.StatusCode<200||resp.StatusCode>=300{return fmt.Errorf("panel API returned HTTP %d; this 3X-UI version may use a different client API",resp.StatusCode)}
+ var envelope saaneiEnvelope
+ if json.Unmarshal(body,&envelope)==nil&&!envelope.Success {
+  if strings.TrimSpace(envelope.Msg)!=""{return fmt.Errorf("panel rejected the operation: %s",strings.TrimSpace(envelope.Msg))}
+  return errors.New("panel rejected the operation")
+ }
+ return nil
+}
+
+func newSaaneiClientID()(string,error){
+ b:=make([]byte,16);if _,err:=rand.Read(b);err!=nil{return "",err}
+ b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80
+ h:=hex.EncodeToString(b)
+ return h[:8]+"-"+h[8:12]+"-"+h[12:16]+"-"+h[16:20]+"-"+h[20:],nil
+}
+
+func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
+ id:=r.PathValue("id")
+ base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ var q struct{InboundID int64 \`json:"inbound_id"\`;Email string \`json:"email"\`;ExpiryTime int64 \`json:"expiry_time"\`;TotalGB float64 \`json:"total_gb"\`;LimitIP int \`json:"limit_ip"\`}
+ if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
+ q.Email=strings.TrimSpace(q.Email)
+ if q.InboundID<=0||q.Email==""||len(q.Email)>254||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0 {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
+ clientID,err:=newSaaneiClientID();if err!=nil{writeJSON(w,500,map[string]string{"error":"could not generate client identifier"});return}
+ subBytes:=make([]byte,9);if _,err=rand.Read(subBytes);err!=nil{writeJSON(w,500,map[string]string{"error":"could not generate subscription identifier"});return}
+ totalBytes:=int64(q.TotalGB*1024*1024*1024)
+ payload:=map[string]any{"client":map[string]any{"id":clientID,"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"subId":hex.EncodeToString(subBytes),"tgId":"","reset":0},"inboundIds":[]int64{q.InboundID}}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ resp,err:=saaneiJSONRequest(ctx,client,base,"/panel/api/clients/add",http.MethodPost,csrf,payload)
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
+ if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,201,map[string]any{"status":"created","email":q.Email,"client_id":clientID,"message":"Client created on the Saanei panel."})
+}
+
+func findSaaneiClient(inbounds json.RawMessage,email string)(int64,map[string]any,error){
+ var entries []json.RawMessage
+ if err:=json.Unmarshal(inbounds,&entries);err!=nil{return 0,nil,errors.New("invalid inbound list")}
+ for _,entry:=range entries{
+  fields:=decodeSaaneiObject(entry);var inboundID int64
+  if raw,ok:=fields["id"];ok{_ = json.Unmarshal(raw,&inboundID)}
+  settings:=decodeSaaneiObject(fields["settings"]);var rawClients []json.RawMessage
+  if raw,ok:=settings["clients"];ok{_ = json.Unmarshal(raw,&rawClients)}
+  for _,rawClient:=range rawClients{
+   fields:=decodeSaaneiObject(rawClient);var found string
+   if raw,ok:=fields["email"];ok{_ = json.Unmarshal(raw,&found)}
+   if found==email{
+    result:=map[string]any{}
+    for k,v:=range fields{var decoded any;if json.Unmarshal(v,&decoded)==nil{result[k]=decoded}}
+    return inboundID,result,nil
+   }
+  }
+ }
+ return 0,nil,errors.New("client not found on the selected panel")
+}
+
+func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
+ id:=r.PathValue("id");email:=strings.TrimSpace(r.PathValue("email"))
+ base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ var q struct{Enable *bool \`json:"enable"\`;ExpiryTime *int64 \`json:"expiry_time"\`;TotalGB *float64 \`json:"total_gb"\`;LimitIP *int \`json:"limit_ip"\`}
+ if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
+ if q.Enable==nil&&q.ExpiryTime==nil&&q.TotalGB==nil&&q.LimitIP==nil{writeJSON(w,400,map[string]string{"error":"no client changes supplied"});return}
+ if q.ExpiryTime!=nil&&*q.ExpiryTime<0||q.TotalGB!=nil&&(*q.TotalGB<0||*q.TotalGB>100000)||q.LimitIP!=nil&&(*q.LimitIP<0||*q.LimitIP>10000){writeJSON(w,400,map[string]string{"error":"invalid expiry or quota values"});return}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ raw,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"")
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read panel clients"});return}
+ body,err:=io.ReadAll(io.LimitReader(raw.Body,8<<20));raw.Body.Close()
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read panel response"});return}
+ var envelope saaneiEnvelope
+ if err=json.Unmarshal(body,&envelope);err!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"panel returned an invalid inbound list"});return}
+ _,clientData,err:=findSaaneiClient(envelope.Obj,email)
+ if err!=nil{writeJSON(w,404,map[string]string{"error":err.Error()});return}
+ if q.Enable!=nil{clientData["enable"]=*q.Enable}
+ if q.ExpiryTime!=nil{clientData["expiryTime"]=*q.ExpiryTime}
+ if q.TotalGB!=nil{clientData["totalGB"]=int64(*q.TotalGB*1024*1024*1024)}
+ if q.LimitIP!=nil{clientData["limitIp"]=*q.LimitIP}
+ path:="/panel/api/clients/update/"+url.PathEscape(email)
+ resp,err:=saaneiJSONRequest(ctx,client,base,path,http.MethodPost,csrf,map[string]any{"client":clientData})
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client update API"});return}
+ if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,200,map[string]any{"status":"updated","email":email})
+}
+
+func (s *Server) deleteSaaneiClient(w http.ResponseWriter,r *http.Request){
+ id:=r.PathValue("id");email:=strings.TrimSpace(r.PathValue("email"))
+ base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ resp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/clients/del/"+url.PathEscape(email),csrf,nil,"")
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client delete API"});return}
+ if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) renewSaaneiClient(w http.ResponseWriter,r *http.Request){
+ var q struct{ExpiryTime int64 \`json:"expiry_time"\`;TotalGB *float64 \`json:"total_gb"\`}
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
+ if q.ExpiryTime<0||q.TotalGB!=nil&&(*q.TotalGB<0||*q.TotalGB>100000){writeJSON(w,400,map[string]string{"error":"invalid renewal values"});return}
+ payload:=map[string]any{"expiry_time":q.ExpiryTime}
+ if q.TotalGB!=nil{payload["total_gb"]=*q.TotalGB}
+ body,_:=json.Marshal(payload)
+ r.Body=io.NopCloser(strings.NewReader(string(body)))
+ s.updateSaaneiClient(w,r)
+}
