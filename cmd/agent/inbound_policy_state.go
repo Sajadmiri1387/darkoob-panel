@@ -63,6 +63,7 @@ func saveInboundPolicyLocalState(item inboundPolicyLocalState) error {
  if len(item.Backups)>3{return fmt.Errorf("too many backup paths in local Agent state")}
  seen:=map[string]bool{item.Primary.TunnelID:true}
  for _,backup:=range item.Backups{if err:=validateInboundPolicyPath(backup);err!=nil{return err};if seen[backup.TunnelID]{return fmt.Errorf("duplicate tunnel in local Agent state")};seen[backup.TunnelID]=true}
+ if item.ActiveTunnelID!=""&&!seen[item.ActiveTunnelID]{return fmt.Errorf("active tunnel is not present in the local policy paths")}
  state,err:=loadInboundPolicyLocalStates();if err!=nil{return err}
  replaced:=false
  for i:=range state.Policies{if state.Policies[i].Mark==item.Mark{state.Policies[i]=item;replaced=true;break}}
@@ -81,9 +82,11 @@ func removeInboundPolicyLocalState(mark uint32) error {
 func restoreInboundPolicyRouteGuards() error {
  state,err:=loadInboundPolicyLocalStates();if err!=nil{return err}
  for _,item:=range state.Policies{
+  if err=validateInboundPolicyPath(item.Primary);err!=nil{return fmt.Errorf("invalid persisted primary path for mark %d: %w",item.Mark,err)}
   payload:=map[string]any{"interface":item.Primary.Interface,"peer_ip":item.Primary.PeerIP,"fwmark":float64(item.Mark)}
   _,_,mark,table,priority,err:=validateInboundPolicyRoute(payload);if err!=nil{return fmt.Errorf("policy mark %d: %w",item.Mark,err)}
   if _,err=inspectInboundPolicyTable(table);err!=nil{return fmt.Errorf("policy mark %d table ownership check: %w",item.Mark,err)}
+  if err=runIP("-4","route","flush","table",table,"proto","186");err!=nil{return fmt.Errorf("policy mark %d owned route flush: %w",item.Mark,err)}
   if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return fmt.Errorf("policy mark %d fail-closed route restore: %w",item.Mark,err)}
   exists,err:=inspectInboundPolicyRule(priority,fmt.Sprint(mark),table);if err!=nil{return fmt.Errorf("policy mark %d rule ownership check: %w",item.Mark,err)}
   if !exists{if err=runIP("-4","rule","add","priority",priority,"fwmark",fmt.Sprint(mark)+"/0xffffffff","lookup",table);err!=nil{return fmt.Errorf("policy mark %d rule restore: %w",item.Mark,err)}}
