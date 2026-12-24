@@ -7,7 +7,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 - Dark Persian RTL dashboard with authenticated owner/admin/operator/viewer roles.
 - PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
 - Product display-name setting and signed feature entitlements.
-- Partner/reseller foundation: dedicated partner role and login, partner profiles with enable/disable, password reset, credit balance and node/tunnel quotas; explicit per-partner grants for nodes, tunnels and Saanei panels; partner tunnel creation/pairing/edit/removal and GRE route operations are restricted to assigned nodes and owned tunnels; partner metrics are scoped to assigned nodes.
+- Partner/reseller workspace: dedicated partner role and login, account enable/disable and password reset, node/tunnel quotas, explicit resource grants, partner-owned tunnel operations, and metrics scoped to assigned nodes. Billing includes partner-specific price lists, customer records, transactional sales, wallet debits, commission accrual and admin-recorded payouts, wallet adjustments, immutable sale snapshots, per-customer reports, and a timestamped ledger for every wallet/sale/payout change.
 - Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), CSRF-aware session login, connection checks, inbound create/edit/enable/disable/delete, client create/edit/enable/disable/renew/delete, per-client traffic view/reset, and subscription-link retrieval. Inbound advanced settings are edited through a validated JSON editor; protocol-specific TLS/REALITY configuration still requires correct panel-specific values.
 - Owner-only user administration, session revocation, node disable and credential revocation.
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
@@ -35,7 +35,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 
 ## Not yet implemented
 
-- Saanei compatibility across older/custom 3X-UI forks, 2FA login, client traffic history aggregation, automatic per-panel usage synchronization, and inbound/client CRUD acceptance tests against real panels. Client API mutations target the current /panel/api/clients/* endpoints; older forks may require a compatibility adapter.
+- A complete compatibility matrix for every older/custom 3X-UI fork, direct TOTP-code login (2FA-enabled panels can use encrypted Bearer API-token mode), detailed client traffic history aggregation, automatic per-panel usage synchronization, and inbound/client CRUD acceptance tests against real panels. Client API mutations target current /panel/api/clients/* endpoints and fall back to legacy inbound-scoped endpoints on HTTP 404/405; unusual custom forks still require live verification.
 - FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
 - TCP Forward firewall automation, port ranges, UDP forwarding, original client-IP preservation, and automated health checks for the destination application.
 - GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
@@ -43,7 +43,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 - Windows/macOS Agents and installers.
 - Latency, jitter, packet-loss, MTU and throughput diagnostics beyond bounded ICMP reachability checks.
 - Automatic panel-side reconciliation of a WireGuard tunnel whose startup recovery fails; the Agent currently logs a recovery warning and needs operator inspection.
-- Partner customer/client billing ledger, partner-specific price lists and commission accounting, full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
+- Partner customer subscription lifecycle, recurring billing automation, automated commission transfer/payout integration, full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
 - Production license issuer, renewal/revocation service, offline grace policy, and customer portal.
 
 ## Operational release gates

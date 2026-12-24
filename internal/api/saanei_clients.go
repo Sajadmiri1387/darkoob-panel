@@ -2,21 +2,51 @@ package api
 
 import (
  "context"
+ "crypto/rand"
+ "encoding/hex"
  "encoding/json"
  "errors"
  "fmt"
  "io"
  "net/http"
- "net/mail"
  "net/url"
+ "regexp"
+ "strconv"
  "strings"
  "time"
 )
 
+var saaneiClientIdentifierPattern=regexp.MustCompile(`^[A-Za-z0-9._@+-]{1,254}$`)
 
-func validSaaneiClientEmail(value string)bool{
- parsed,err:=mail.ParseAddress(value)
- return err==nil&&parsed.Address==value&&len(value)<=254
+func validSaaneiClientEmail(value string)bool{return saaneiClientIdentifierPattern.MatchString(strings.TrimSpace(value))}
+
+
+func randomSaaneiClientID()(string,error){
+ var raw [16]byte
+ if _,err:=rand.Read(raw[:]);err!=nil{return "",err}
+ raw[6]=(raw[6]&0x0f)|0x40;raw[8]=(raw[8]&0x3f)|0x80
+ value:=hex.EncodeToString(raw[:])
+ return value[:8]+"-"+value[8:12]+"-"+value[12:16]+"-"+value[16:20]+"-"+value[20:],nil
+}
+func saaneiLegacyClientID(client map[string]any)string{
+ for _,key:=range []string{"id","password"}{if value,ok:=client[key].(string);ok&&strings.TrimSpace(value)!=""{return strings.TrimSpace(value)}}
+ return ""
+}
+func saaneiLegacyClientRequest(ctx context.Context,client *http.Client,base,csrf string,inboundID int64,clientData map[string]any)(*http.Response,error){
+ settings,err:=json.Marshal(map[string]any{"clients":[]any{clientData}});if err!=nil{return nil,err}
+ payload:=map[string]any{"id":inboundID,"settings":string(settings)}
+ return saaneiJSONRequest(ctx,client,base,"/panel/api/inbounds/addClient",http.MethodPost,csrf,payload)
+}
+func saaneiLegacyUpdateClientRequest(ctx context.Context,client *http.Client,base,csrf string,inboundID int64,clientID string,clientData map[string]any)(*http.Response,error){
+ settings,err:=json.Marshal(map[string]any{"clients":[]any{clientData}});if err!=nil{return nil,err}
+ payload:=map[string]any{"id":inboundID,"settings":string(settings)}
+ return saaneiJSONRequest(ctx,client,base,"/panel/api/inbounds/updateClient/"+url.PathEscape(clientID),http.MethodPost,csrf,payload)
+}
+func saaneiEndpointMissing(resp *http.Response)bool{
+ if resp==nil{return false}
+ if resp.StatusCode!=http.StatusNotFound&&resp.StatusCode!=http.StatusMethodNotAllowed{return false}
+ if resp.Body!=nil{_,_=io.Copy(io.Discard,resp.Body);_ = resp.Body.Close()}
+ return true
 }
 
 func (s *Server) saaneiPanelSession(r *http.Request,id string)(string,*http.Client,string,error){
@@ -25,12 +55,12 @@ func (s *Server) saaneiPanelSession(r *http.Request,id string)(string,*http.Clie
  if user.Role!="owner"&&user.Role!="admin"&&user.Role!="operator"&&!(user.Role=="partner"&&s.partnerHasResource(r,user.ID,"saanei_panel",id)){
   return "",nil,"",errors.New("panel is not assigned to this account")
  }
- var base,username string;var cipher []byte
- if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&cipher);err!=nil{return "",nil,"",errors.New("panel not found")}
+ var base,username,authMode string;var cipher []byte
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext,auth_mode FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&cipher,&authMode);err!=nil{return "",nil,"",errors.New("panel not found")}
  password,err:=s.decryptSaaneiSecret(cipher);if err!=nil{return "",nil,"",errors.New("could not decrypt saved panel credentials")}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
- client,csrf,err:=saaneiLogin(ctx,base,username,password)
- if err!=nil{return "",nil,"",err}
+ var client *http.Client;var csrf string
+ if authMode=="api_token"{client=newSaaneiHTTPClientWithBearer(password)}else{client,csrf,err=saaneiLogin(ctx,base,username,password);if err!=nil{return "",nil,"",err}}
  return base,client,csrf,nil
 }
 
@@ -53,15 +83,21 @@ func saaneiMutationResult(resp *http.Response)error{
 func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id")
  base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
- var q struct{InboundID int64 `json:"inbound_id"`;Email string `json:"email"`;ExpiryTime int64 `json:"expiry_time"`;TotalGB float64 `json:"total_gb"`;LimitIP int `json:"limit_ip"`}
+ var q struct{InboundID int64 `json:"inbound_id"`;Email string `json:"email"`;ExpiryTime int64 `json:"expiry_time"`;TotalGB float64 `json:"total_gb"`;LimitIP int `json:"limit_ip"`;Flow string `json:"flow"`}
  if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Email=strings.TrimSpace(q.Email)
- if q.InboundID<=0||!validSaaneiClientEmail(q.Email)||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0 {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
+ if q.InboundID<=0||!validSaaneiClientEmail(q.Email)||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0||len(q.Flow)>64||strings.ContainsAny(q.Flow," \t\r\n") {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
  totalBytes:=int64(q.TotalGB*1024*1024*1024)
- payload:=map[string]any{"client":map[string]any{"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0},"inboundIds":[]int64{q.InboundID}}
+ payload:=map[string]any{"client":map[string]any{"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0,"flow":q.Flow},"inboundIds":[]int64{q.InboundID}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiJSONRequest(ctx,client,base,"/panel/api/clients/add",http.MethodPost,csrf,payload)
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
+ if saaneiEndpointMissing(resp){
+  legacyID,idErr:=randomSaaneiClientID();if idErr!=nil{writeJSON(w,500,map[string]string{"error":"could not generate client credentials"});return}
+  legacyClient:=map[string]any{"id":legacyID,"password":legacyID,"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":"","subId":legacyID,"flow":q.Flow}
+  resp,err=saaneiLegacyClientRequest(ctx,client,base,csrf,q.InboundID,legacyClient)
+  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client API"});return}
+ }
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,201,map[string]any{"status":"created","email":q.Email,"message":"Client created on the Saanei panel."})
@@ -103,7 +139,7 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read panel response"});return}
  var envelope saaneiEnvelope
  if err=json.Unmarshal(body,&envelope);err!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"panel returned an invalid inbound list"});return}
- _,clientData,err:=findSaaneiClient(envelope.Obj,email)
+ inboundID,clientData,err:=findSaaneiClient(envelope.Obj,email)
  if err!=nil{writeJSON(w,404,map[string]string{"error":err.Error()});return}
  if q.Enable!=nil{clientData["enable"]=*q.Enable}
  if q.ExpiryTime!=nil{clientData["expiryTime"]=*q.ExpiryTime}
@@ -112,6 +148,12 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  path:="/panel/api/clients/update/"+url.PathEscape(email)
  resp,err:=saaneiJSONRequest(ctx,client,base,path,http.MethodPost,csrf,clientData)
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client update API"});return}
+ if saaneiEndpointMissing(resp){
+  clientID:=saaneiLegacyClientID(clientData)
+  if clientID==""{writeJSON(w,502,map[string]string{"error":"legacy panel client has no usable identifier"});return}
+  resp,err=saaneiLegacyUpdateClientRequest(ctx,client,base,csrf,inboundID,clientID,clientData)
+  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client update API"});return}
+ }
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,200,map[string]any{"status":"updated","email":email})
@@ -124,6 +166,17 @@ func (s *Server) deleteSaaneiClient(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/clients/del/"+url.PathEscape(email),csrf,nil,"")
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client delete API"});return}
+ if saaneiEndpointMissing(resp){
+  listResp,listErr:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"")
+  if listErr!=nil{writeJSON(w,502,map[string]string{"error":"could not inspect legacy client"});return}
+  body,readErr:=io.ReadAll(io.LimitReader(listResp.Body,8<<20));listResp.Body.Close()
+  var envelope saaneiEnvelope
+  if readErr!=nil||json.Unmarshal(body,&envelope)!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"could not read legacy inbound list"});return}
+  inboundID,clientData,findErr:=findSaaneiClient(envelope.Obj,email);if findErr!=nil{writeJSON(w,404,map[string]string{"error":findErr.Error()});return}
+  clientID:=saaneiLegacyClientID(clientData);if clientID==""{writeJSON(w,502,map[string]string{"error":"legacy client has no usable identifier"});return}
+  resp,err=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/inbounds/"+strconv.FormatInt(inboundID,10)+"/delClient/"+url.PathEscape(clientID),csrf,strings.NewReader(""),"application/x-www-form-urlencoded")
+  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client delete API"});return}
+ }
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  w.WriteHeader(http.StatusNoContent)
 }
@@ -170,6 +223,10 @@ func (s *Server) getSaaneiClientTraffic(w http.ResponseWriter,r *http.Request){
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/clients/traffic/"+url.PathEscape(email),"",nil,"")
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not request client traffic"});return}
+ if saaneiEndpointMissing(resp){
+  resp,err=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/getClientTraffics/"+url.PathEscape(email),"",nil,"")
+  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not request legacy client traffic"});return}
+ }
  defer resp.Body.Close()
  body,err:=io.ReadAll(io.LimitReader(resp.Body,2<<20));if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read client traffic"});return}
  var envelope saaneiEnvelope
@@ -185,6 +242,16 @@ func (s *Server) resetSaaneiClientTraffic(w http.ResponseWriter,r *http.Request)
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/clients/resetTraffic/"+url.PathEscape(email),csrf,nil,"")
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach traffic reset API"});return}
+ if saaneiEndpointMissing(resp){
+  listResp,listErr:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"")
+  if listErr!=nil{writeJSON(w,502,map[string]string{"error":"could not inspect inbound for traffic reset"});return}
+  body,readErr:=io.ReadAll(io.LimitReader(listResp.Body,8<<20));listResp.Body.Close()
+  var envelope saaneiEnvelope
+  if readErr!=nil||json.Unmarshal(body,&envelope)!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"could not read inbound list for traffic reset"});return}
+  inboundID,_,findErr:=findSaaneiClient(envelope.Obj,email);if findErr!=nil{writeJSON(w,404,map[string]string{"error":findErr.Error()});return}
+  resp,err=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/inbounds/"+strconv.FormatInt(inboundID,10)+"/resetClientTraffic/"+url.PathEscape(email),csrf,nil,"")
+  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy traffic reset API"});return}
+ }
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  w.WriteHeader(http.StatusNoContent)
 }

@@ -170,6 +170,10 @@ CREATE TABLE IF NOT EXISTS saanei_panels (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_saanei_panels_name ON saanei_panels(name);
+ALTER TABLE saanei_panels ADD COLUMN IF NOT EXISTS auth_mode TEXT NOT NULL DEFAULT 'password';
+ALTER TABLE saanei_panels DROP CONSTRAINT IF EXISTS saanei_panels_auth_mode_check;
+ALTER TABLE saanei_panels ADD CONSTRAINT saanei_panels_auth_mode_check CHECK(auth_mode IN ('password','api_token'));
+
 
 -- Partner accounts, quotas, and explicit resource grants.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
@@ -197,3 +201,79 @@ ALTER TABLE tunnels ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users
 
 -- A Saanei panel is assigned to one partner at a time to prevent cross-partner client visibility.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_saanei_panel_exclusive ON partner_resource_access(resource_id) WHERE resource_type='saanei_panel';
+
+-- Partner billing, customer records, pricing and commission ledger.
+
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS commission_balance NUMERIC(18,2) NOT NULL DEFAULT 0 CHECK(commission_balance>=0);
+CREATE TABLE IF NOT EXISTS partner_customers (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ name TEXT NOT NULL,
+ phone TEXT NOT NULL DEFAULT '',
+ email TEXT NOT NULL DEFAULT '',
+ note TEXT NOT NULL DEFAULT '',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_partner_customers_owner ON partner_customers(partner_user_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS partner_price_list (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ service_key TEXT NOT NULL,
+ service_name TEXT NOT NULL,
+ sale_price NUMERIC(18,2) NOT NULL CHECK(sale_price>=0),
+ partner_cost NUMERIC(18,2) NOT NULL CHECK(partner_cost>=0 AND partner_cost<=sale_price),
+ commission_rate NUMERIC(5,2) NOT NULL DEFAULT 100 CHECK(commission_rate>=0 AND commission_rate<=100),
+ enabled BOOLEAN NOT NULL DEFAULT true,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(partner_user_id,service_key)
+);
+CREATE TABLE IF NOT EXISTS partner_sales (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ customer_id UUID NOT NULL REFERENCES partner_customers(id) ON DELETE RESTRICT,
+ service_key TEXT NOT NULL,
+ service_name TEXT NOT NULL,
+ quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 10000),
+ sale_price NUMERIC(18,2) NOT NULL,
+ partner_cost NUMERIC(18,2) NOT NULL,
+ total_amount NUMERIC(18,2) NOT NULL,
+ cost_amount NUMERIC(18,2) NOT NULL,
+ commission_rate NUMERIC(5,2) NOT NULL,
+ commission_amount NUMERIC(18,2) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_partner_sales_owner_date ON partner_sales(partner_user_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_partner_sales_customer ON partner_sales(customer_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS partner_ledger (
+ id BIGSERIAL PRIMARY KEY,
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ entry_type TEXT NOT NULL CHECK(entry_type IN ('sale','adjustment','payout')),
+ wallet_delta NUMERIC(18,2) NOT NULL DEFAULT 0,
+ commission_delta NUMERIC(18,2) NOT NULL DEFAULT 0,
+ wallet_balance_after NUMERIC(18,2) NOT NULL,
+ commission_balance_after NUMERIC(18,2) NOT NULL,
+ description TEXT NOT NULL,
+ reference_id UUID,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_partner_ledger_owner_date ON partner_ledger(partner_user_id,created_at DESC,id DESC);
+
+-- Allow recording commission payouts in the audit ledger.
+ALTER TABLE partner_ledger DROP CONSTRAINT IF EXISTS partner_ledger_entry_type_check;
+ALTER TABLE partner_ledger ADD CONSTRAINT partner_ledger_entry_type_check CHECK(entry_type IN ('sale','adjustment','payout'));
+
+-- Cloudflare DNS connections. API tokens are encrypted with the installation key.
+CREATE TABLE IF NOT EXISTS cloudflare_connections (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ name TEXT NOT NULL,
+ zone_id TEXT NOT NULL,
+ domain TEXT NOT NULL,
+ record_type TEXT NOT NULL CHECK(record_type IN ('A','AAAA')),
+ proxied BOOLEAN NOT NULL DEFAULT false,
+ token_ciphertext BYTEA NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(zone_id,domain,record_type)
+);
