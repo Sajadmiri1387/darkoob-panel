@@ -84,3 +84,34 @@ func (s *Server) partnerMe(w http.ResponseWriter,r *http.Request) {
  _=s.db.QueryRowContext(r.Context(),`SELECT count(*) FILTER(WHERE resource_type='node'),count(*) FILTER(WHERE resource_type='tunnel'),count(*) FILTER(WHERE resource_type='saanei_panel') FROM partner_resource_access WHERE partner_user_id=$1`,user.ID).Scan(&assignedNodes,&assignedTunnels,&assignedPanels)
  writeJSON(w,200,map[string]any{"partner":p,"resources":map[string]int{"nodes":assignedNodes,"tunnels":assignedTunnels,"saanei_panels":assignedPanels}})
 }
+
+func (s *Server) setPartnerResources(w http.ResponseWriter,r *http.Request) {
+ if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
+ id:=r.PathValue("id")
+ var exists bool
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
+ var q struct { Nodes []string `json:"nodes"`; Tunnels []string `json:"tunnels"`; SaaneiPanels []string `json:"saanei_panels"` }
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,64*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
+ if len(q.Nodes)+len(q.Tunnels)+len(q.SaaneiPanels)>500{writeJSON(w,400,map[string]string{"error":"too many assigned resources"});return}
+ tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
+ if _,err=tx.ExecContext(r.Context(),`DELETE FROM partner_resource_access WHERE partner_user_id=$1`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not clear old assignments"});return}
+ add:=func(kind string,items []string,query string) error {
+  for _,raw:=range items { value:=strings.TrimSpace(raw);if value==""||len(value)>128{return http.ErrBodyNotAllowed};var ok bool;if e:=tx.QueryRowContext(r.Context(),query,value).Scan(&ok);e!=nil||!ok{return http.ErrMissingFile};if _,e:=tx.ExecContext(r.Context(),`INSERT INTO partner_resource_access(partner_user_id,resource_type,resource_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,id,kind,value);e!=nil{return e} }
+  return nil
+ }
+ if err=add("node",q.Nodes,`SELECT EXISTS(SELECT 1 FROM nodes WHERE id=$1 AND status<>'disabled')`);err==nil{err=add("tunnel",q.Tunnels,`SELECT EXISTS(SELECT 1 FROM tunnels WHERE id=$1::uuid)`)};if err==nil{err=add("saanei_panel",q.SaaneiPanels,`SELECT EXISTS(SELECT 1 FROM saanei_panels WHERE id=$1::uuid)`)}
+ if err!=nil{writeJSON(w,400,map[string]string{"error":"one or more assigned resources do not exist or have invalid identifiers"});return}
+ if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not save resource assignments"});return}
+ writeJSON(w,200,map[string]any{"status":"updated","nodes":len(q.Nodes),"tunnels":len(q.Tunnels),"saanei_panels":len(q.SaaneiPanels)})
+}
+
+func (s *Server) partnerResources(w http.ResponseWriter,r *http.Request) {
+ user,ok:=s.sessionUser(r);if !ok||user.Role!="partner"{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
+ var enabled bool
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT enabled FROM partner_profiles WHERE user_id=$1`,user.ID).Scan(&enabled);err!=nil||!enabled{writeJSON(w,403,map[string]string{"error":"partner account is disabled"});return}
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT resource_type,resource_id FROM partner_resource_access WHERE partner_user_id=$1 ORDER BY resource_type,resource_id`,user.ID)
+ if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load assigned resources"});return};defer rows.Close()
+ result:=map[string][]string{"nodes":{},"tunnels":{},"saanei_panels":{}}
+ for rows.Next(){var kind,id string;if err=rows.Scan(&kind,&id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read assigned resources"});return};key:=map[string]string{"node":"nodes","tunnel":"tunnels","saanei_panel":"saanei_panels"}[kind];if key!=""{result[key]=append(result[key],id)}}
+ writeJSON(w,200,map[string]any{"items":result})
+}
