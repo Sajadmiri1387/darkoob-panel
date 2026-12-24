@@ -207,19 +207,17 @@ func applyGRERoute(p map[string]any)error{
 }
 func removeGRERoute(p map[string]any)error{
  _,cidr,_,err:=validateGRERoute(p);if err!=nil{return err}
- // A missing rule or route is already in the desired removed state.
- ruleErr:=runIP("-4","rule","del","priority",greRoutePriority,"to",cidr,"lookup",greRouteTable)
- if ruleErr!=nil{
-  out,e:=exec.Command("ip","-4","rule","show").CombinedOutput()
-  if e!=nil{return fmt.Errorf("could not inspect policy rules during removal: %s",strings.TrimSpace(string(out)))}
-  if strings.Contains(string(out),greRoutePriority+":")&&strings.Contains(string(out),"to "+cidr){return ruleErr}
- }
  out,e:=exec.Command("ip","-4","route","show","table",greRouteTable,"exact",cidr).CombinedOutput()
  if e!=nil{return fmt.Errorf("could not inspect route table during removal: %s",strings.TrimSpace(string(out)))}
  existing:=strings.TrimSpace(string(out))
- if existing!=""{
-  if !strings.Contains(existing,"proto 186"){return fmt.Errorf("route in table %s is not owned by Darkoob; refusing to delete it",greRouteTable)}
-  if err=runIP("-4","route","del",cidr,"table",greRouteTable,"proto","186");err!=nil{return err}
+ if existing!=""&&!strings.Contains(existing,"proto 186"){return fmt.Errorf("route in table %s is not owned by Darkoob; refusing to alter it",greRouteTable)}
+ // Remove the policy rule only after ownership of the route has been established.
+ ruleErr:=runIP("-4","rule","del","priority",greRoutePriority,"to",cidr,"lookup",greRouteTable)
+ if ruleErr!=nil{
+  rules,showErr:=exec.Command("ip","-4","rule","show").CombinedOutput()
+  if showErr!=nil{return fmt.Errorf("could not inspect policy rules during removal: %s",strings.TrimSpace(string(rules)))}
+  if strings.Contains(string(rules),greRoutePriority+":")&&strings.Contains(string(rules),"to "+cidr){return ruleErr}
  }
+ if existing!=""{if err=runIP("-4","route","del",cidr,"table",greRouteTable,"proto","186");err!=nil{return err}}
  return nil
 }
