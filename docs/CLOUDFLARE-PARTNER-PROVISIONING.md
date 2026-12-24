@@ -10,7 +10,7 @@ Copy the zone ID from the Cloudflare zone overview. Add a connection name, zone 
 
 Tokens are encrypted at rest using the installation encryption key and are never returned to the browser. Back up `/etc/darkoob-panel/panel.env`; losing the encryption key makes stored Cloudflare tokens and Saanei credentials unrecoverable.
 
-To synchronize DNS, select a node and click **همگام‌سازی IP**. Darkoob reads that node's registered public address, checks that it matches the configured A/AAAA type, then updates the existing matching DNS record or creates it if absent. The operation is scoped to the saved zone, record name and type. It does not modify nameservers, SSL/TLS mode, firewall rules or unrelated DNS records.
+To synchronize DNS initially, select a node and click **همگام‌سازی IP**. Darkoob reads that node's registered public address, checks that it matches the configured A/AAAA type, then updates the existing matching DNS record or creates it if absent. The connection is then bound to that node. When an operator later changes the node's public IP in Darkoob's server editor, Darkoob automatically re-syncs every Cloudflare record assigned to that node. The operation is scoped to the saved zone, record name and type. It does not modify nameservers, SSL/TLS mode, firewall rules or unrelated DNS records.
 
 The Cloudflare proxy toggle is saved per connection. For protocols that are not supported by Cloudflare's HTTP proxy, use DNS-only mode; enabling the orange-cloud proxy does not make arbitrary TCP/UDP services proxy-compatible.
 
