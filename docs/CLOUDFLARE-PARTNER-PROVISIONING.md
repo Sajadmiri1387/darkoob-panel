@@ -22,11 +22,10 @@ The generated client identifier is currently derived from a normalized customer 
 
 ## Remaining release work
 
-- Partner allowance buckets are implemented: admins can grant a GB quota, a user-count quota, or both. Client creation reserves both limits atomically in PostgreSQL; failed panel creation releases the reservation. A zero quota means unlimited. GB usage here means provisioned client quota, not measured network traffic.
-- Add a distinct **فروش تانل** area with one-time activation codes, code redemption, customer activation receipts, expiry/usage tracking and revocation.
-- Add end-to-end Cloudflare DNS update tests with mocked record-list, create and patch responses.
-- Build protocol-aware inbound templates and a node-side TCP/TLS/Reality health probe before any inbound can be recommended as “best”.
-- Run live acceptance against a real Cloudflare zone, real Saanei versions/forks, and two enrolled nodes before production rollout.
+- Add rate limiting and abuse monitoring for the public activation endpoint.
+- Add Cloudflare DNS create/update integration tests with mocked provider responses.
+- Add the tunnel-mode inbound builder and protocol-aware node-side reachability/latency checks. The current inbound studio creates VLESS + REALITY Direct; it does not yet claim the fastest or best route.
+- Run live acceptance against a real Cloudflare zone, supported Saanei/3X-UI versions/forks, and two enrolled nodes before production rollout.
 
 ## Tunnel sales activation codes
 
