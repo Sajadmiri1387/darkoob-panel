@@ -97,7 +97,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_node ON agent_tokens(node_id);
 CREATE TABLE IF NOT EXISTS node_commands (
  id BIGSERIAL PRIMARY KEY,
  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
- command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback')),
+ command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove')),
  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','succeeded','failed','expired')),
  lease_token_hash TEXT,
@@ -109,8 +109,21 @@ CREATE TABLE IF NOT EXISTS node_commands (
 );
 CREATE INDEX IF NOT EXISTS idx_node_commands_poll ON node_commands(node_id,status,id);
 CREATE INDEX IF NOT EXISTS idx_node_commands_expiry ON node_commands(expires_at);
+CREATE TABLE IF NOT EXISTS tunnel_routes (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ tunnel_id UUID NOT NULL REFERENCES tunnels(id) ON DELETE CASCADE,
+ node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+ destination_cidr CIDR NOT NULL,
+ peer_ip INET NOT NULL,
+ status TEXT NOT NULL DEFAULT 'applying' CHECK (status IN ('applying','active','removing','failed','degraded')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(tunnel_id,node_id,destination_cidr)
+);
+CREATE INDEX IF NOT EXISTS idx_tunnel_routes_tunnel ON tunnel_routes(tunnel_id,created_at DESC);
+
 ALTER TABLE node_commands DROP CONSTRAINT IF EXISTS node_commands_command_type_check;
-ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback'));
+ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove'));
 CREATE TABLE IF NOT EXISTS node_metrics (id BIGSERIAL PRIMARY KEY,node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,cpu_percent DOUBLE PRECISION NOT NULL DEFAULT 0,memory_total_bytes BIGINT NOT NULL DEFAULT 0,memory_used_bytes BIGINT NOT NULL DEFAULT 0,network_rx_bytes BIGINT NOT NULL DEFAULT 0,network_tx_bytes BIGINT NOT NULL DEFAULT 0,recorded_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_node_metrics_latest ON node_metrics(node_id,recorded_at DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
