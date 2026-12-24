@@ -38,6 +38,7 @@ func partnerUserForRequest(s *Server,r *http.Request)(string,bool){
 }
 
 func (s *Server) listPartnerCustomers(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,name,phone,email,note,created_at FROM partner_customers WHERE partner_user_id=$1 ORDER BY created_at DESC LIMIT 1000`,id)
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load customers"});return};defer rows.Close()
@@ -48,6 +49,7 @@ func (s *Server) listPartnerCustomers(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) createPartnerCustomer(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  var q struct{Name string `json:"name"`;Phone string `json:"phone"`;Email string `json:"email"`;Note string `json:"note"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -60,6 +62,7 @@ func (s *Server) createPartnerCustomer(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) updatePartnerCustomer(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  var q struct{Name *string `json:"name"`;Phone *string `json:"phone"`;Email *string `json:"email"`;Note *string `json:"note"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -75,16 +78,19 @@ func (s *Server) updatePartnerCustomer(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) deletePartnerCustomer(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  res,err:=s.db.ExecContext(r.Context(),`DELETE FROM partner_customers WHERE id=$1::uuid AND partner_user_id=$2`,r.PathValue("customerID"),id)
  if err!=nil{writeJSON(w,409,map[string]string{"error":"customer has sales history and cannot be deleted"});return};n,_:=res.RowsAffected();if n==0{writeJSON(w,404,map[string]string{"error":"customer not found"});return};w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) listPartnerPrices(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  s.writePartnerPrices(w,r,id)
 }
 func (s *Server) listAdminPartnerPrices(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  id:=r.PathValue("id");var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
@@ -100,6 +106,7 @@ func (s *Server) writePartnerPrices(w http.ResponseWriter,r *http.Request,id str
 }
 
 func (s *Server) replacePartnerPrices(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  id:=r.PathValue("id")
  var q struct{Items []partnerPrice `json:"items"`}
@@ -123,6 +130,7 @@ func (s *Server) replacePartnerPrices(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) createPartnerSale(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return}
  var q struct{CustomerID string `json:"customer_id"`;ServiceKey string `json:"service_key"`;Quantity int `json:"quantity"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -151,9 +159,11 @@ func (s *Server) createPartnerSale(w http.ResponseWriter,r *http.Request){
 
 type partnerSaleRecord struct{ID string `json:"id"`;CustomerID string `json:"customer_id"`;CustomerName string `json:"customer_name"`;ServiceName string `json:"service_name"`;Quantity int `json:"quantity"`;TotalAmount string `json:"total_amount"`;CostAmount string `json:"cost_amount"`;CommissionAmount string `json:"commission_amount"`;CreatedAt time.Time `json:"created_at"`}
 func (s *Server) listPartnerSales(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return};s.writePartnerSales(w,r,id)
 }
 func (s *Server) listAdminPartnerSales(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return};id:=r.PathValue("id");var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return};s.writePartnerSales(w,r,id)
 }
@@ -166,9 +176,11 @@ func (s *Server) writePartnerSales(w http.ResponseWriter,r *http.Request,id stri
 }
 
 func (s *Server) partnerLedger(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  id,ok:=partnerUserForRequest(s,r);if !ok{writeJSON(w,403,map[string]string{"error":"partner account required"});return};s.writePartnerLedger(w,r,id)
 }
 func (s *Server) adminPartnerLedger(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return};id:=r.PathValue("id");var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return};s.writePartnerLedger(w,r,id)
 }
@@ -184,6 +196,7 @@ func (s *Server) writePartnerLedger(w http.ResponseWriter,r *http.Request,id str
 }
 
 func (s *Server) adjustPartnerWallet(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return};id:=r.PathValue("id")
  var q struct{Amount string `json:"amount"`;Description string `json:"description"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -201,6 +214,7 @@ func (s *Server) adjustPartnerWallet(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *Server) partnerSalesReport(w http.ResponseWriter,r *http.Request){
+ w.Header().Set("Cache-Control","no-store")
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  id:=r.PathValue("id")
  var summary struct{Sales int `json:"sales"`;Quantity int64 `json:"quantity"`;Revenue string `json:"revenue"`;Cost string `json:"cost"`;Commission string `json:"commission"`}
