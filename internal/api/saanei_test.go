@@ -33,7 +33,15 @@ func TestNormalizeSaaneiURL(t *testing.T) {
 
 func TestSaaneiLoginRetainsSessionCookie(t *testing.T) {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/csrf-token", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name:"csrf-session",Value:"csrf-cookie",Path:"/"})
+		w.Header().Set("Content-Type","application/json")
+		_, _ = w.Write([]byte(`{"success":true,"obj":"csrf-token-value"}`))
+	})
 	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-CSRF-Token") != "csrf-token-value" { http.Error(w,"missing CSRF header",http.StatusForbidden); return }
+		cookie, err := r.Cookie("csrf-session")
+		if err != nil || cookie.Value != "csrf-cookie" { http.Error(w,"missing CSRF cookie",http.StatusForbidden); return }
 		if err := r.ParseForm(); err != nil { t.Errorf("parse login form: %v", err) }
 		if r.Form.Get("username") != "admin" || r.Form.Get("password") != "secret" { t.Errorf("unexpected login form") }
 		http.SetCookie(w, &http.Cookie{Name:"3x-ui",Value:"session-ok",Path:"/"})
