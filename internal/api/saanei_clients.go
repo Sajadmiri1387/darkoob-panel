@@ -2,8 +2,6 @@ package api
 
 import (
  "context"
- "crypto/rand"
- "encoding/hex"
  "encoding/json"
  "errors"
  "fmt"
@@ -41,12 +39,7 @@ func saaneiMutationResult(resp *http.Response)error{
  return nil
 }
 
-func newSaaneiClientID()(string,error){
- b:=make([]byte,16);if _,err:=rand.Read(b);err!=nil{return "",err}
- b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80
- h:=hex.EncodeToString(b)
- return h[:8]+"-"+h[8:12]+"-"+h[12:16]+"-"+h[16:20]+"-"+h[20:],nil
-}
+
 
 func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id")
@@ -55,10 +48,8 @@ func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Email=strings.TrimSpace(q.Email)
  if q.InboundID<=0||q.Email==""||len(q.Email)>254||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0 {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
- clientID,err:=newSaaneiClientID();if err!=nil{writeJSON(w,500,map[string]string{"error":"could not generate client identifier"});return}
- subBytes:=make([]byte,9);if _,err=rand.Read(subBytes);err!=nil{writeJSON(w,500,map[string]string{"error":"could not generate subscription identifier"});return}
  totalBytes:=int64(q.TotalGB*1024*1024*1024)
- payload:=map[string]any{"client":map[string]any{"id":clientID,"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"subId":hex.EncodeToString(subBytes),"tgId":"","reset":0},"inboundIds":[]int64{q.InboundID}}
+ payload:=map[string]any{"client":map[string]any{"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0},"inboundIds":[]int64{q.InboundID}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiJSONRequest(ctx,client,base,"/panel/api/clients/add",http.MethodPost,csrf,payload)
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
@@ -109,7 +100,7 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  if q.TotalGB!=nil{clientData["totalGB"]=int64(*q.TotalGB*1024*1024*1024)}
  if q.LimitIP!=nil{clientData["limitIp"]=*q.LimitIP}
  path:="/panel/api/clients/update/"+url.PathEscape(email)
- resp,err:=saaneiJSONRequest(ctx,client,base,path,http.MethodPost,csrf,map[string]any{"client":clientData})
+ resp,err:=saaneiJSONRequest(ctx,client,base,path,http.MethodPost,csrf,clientData)
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client update API"});return}
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  w.Header().Set("Cache-Control","no-store")
@@ -144,3 +135,18 @@ func (s *Server) setSaaneiClientEnabled(w http.ResponseWriter,r *http.Request,en
 }
 func (s *Server) enableSaaneiClient(w http.ResponseWriter,r *http.Request){s.setSaaneiClientEnabled(w,r,true)}
 func (s *Server) disableSaaneiClient(w http.ResponseWriter,r *http.Request){s.setSaaneiClientEnabled(w,r,false)}
+
+func (s *Server) getSaaneiClientLinks(w http.ResponseWriter,r *http.Request){
+ id,email:=r.PathValue("id"),strings.TrimSpace(r.PathValue("email"))
+ base,client,_,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/clients/links/"+url.PathEscape(email),"",nil,"")
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not request client subscription links"});return}
+ defer resp.Body.Close()
+ body,err:=io.ReadAll(io.LimitReader(resp.Body,2<<20));if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read subscription links"});return}
+ if resp.StatusCode<200||resp.StatusCode>=300{writeJSON(w,502,map[string]string{"error":"subscription link API is not supported by this panel version"});return}
+ var envelope saaneiEnvelope
+ if err=json.Unmarshal(body,&envelope);err!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"panel returned invalid subscription links"});return}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,200,map[string]any{"email":email,"links":envelope.Obj})
+}
