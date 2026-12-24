@@ -5,6 +5,8 @@ import (
  "database/sql"
  "encoding/json"
  "net/http"
+ "net"
+ "fmt"
  "strings"
 )
 
@@ -52,24 +54,39 @@ func (s *Server) pairTunnel(w http.ResponseWriter,r *http.Request) {
  q.Code=strings.TrimSpace(q.Code);q.OutsideNodeID=strings.TrimSpace(q.OutsideNodeID)
  if len(q.Code)<24||len(q.Code)>128||q.OutsideNodeID==""{writeJSON(w,400,map[string]string{"error":"valid pairing code and outside server are required"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
- var tunnelID,iranNodeID string;var port sql.NullInt64;var engine string
- err=tx.QueryRowContext(r.Context(),`SELECT p.tunnel_id::text,e.node_id,e.port,t.engine
+ var tunnelID,iranNodeID string;var port sql.NullInt64;var engine string;var cfgRaw []byte;var iranPublic sql.NullString;var iranOnline bool
+ err=tx.QueryRowContext(r.Context(),`SELECT p.tunnel_id::text,e.node_id,e.port,t.engine,t.config,host(n.public_address),n.status='online' AND n.last_seen_at>now()-interval '90 seconds'
  FROM tunnel_pairings p JOIN tunnels t ON t.id=p.tunnel_id
  JOIN tunnel_endpoints e ON e.tunnel_id=t.id AND e.side='local'
+ JOIN nodes n ON n.id=e.node_id
  WHERE p.code_hash=$1 AND p.used_at IS NULL AND p.expires_at>now() AND t.status='awaiting_pair'
- FOR UPDATE OF p,t`,hashToken(q.Code)).Scan(&tunnelID,&iranNodeID,&port,&engine)
+ FOR UPDATE OF p,t`,hashToken(q.Code)).Scan(&tunnelID,&iranNodeID,&port,&engine,&cfgRaw,&iranPublic,&iranOnline)
  if err==sql.ErrNoRows{writeJSON(w,400,map[string]string{"error":"pairing code is invalid, expired, or already used"});return}
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not validate pairing code"});return}
  if iranNodeID==q.OutsideNodeID{writeJSON(w,400,map[string]string{"error":"Iran and outside servers must be different"});return}
- var outsideAddress sql.NullString
- if err=tx.QueryRowContext(r.Context(),"SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'",q.OutsideNodeID).Scan(&outsideAddress);err!=nil{writeJSON(w,400,map[string]string{"error":"outside server not found or disabled"});return}
+ var outsideAddress sql.NullString;var outsideOnline bool
+ if err=tx.QueryRowContext(r.Context(),`SELECT host(public_address),status='online' AND last_seen_at>now()-interval '90 seconds' FROM nodes WHERE id=$1 AND status<>'disabled'`,q.OutsideNodeID).Scan(&outsideAddress,&outsideOnline);err!=nil{writeJSON(w,400,map[string]string{"error":"outside server not found or disabled"});return}
  _,err=tx.ExecContext(r.Context(),"INSERT INTO tunnel_endpoints(tunnel_id,node_id,side,address,port) VALUES($1::uuid,$2,'remote',NULLIF($3,'')::inet,$4)",tunnelID,q.OutsideNodeID,outsideAddress.String,port)
  if err==nil{_,err=tx.ExecContext(r.Context(),"UPDATE tunnel_pairings SET used_at=now(),paired_node_id=$2 WHERE tunnel_id=$1::uuid",tunnelID,q.OutsideNodeID)}
- if err==nil{_,err=tx.ExecContext(r.Context(),"UPDATE tunnels SET status='paired',updated_at=now() WHERE id=$1::uuid",tunnelID)}
+ nextStatus:="paired"
+ if err==nil && engine=="gre" {
+  if !iranOnline||!outsideOnline {writeJSON(w,409,map[string]string{"error":"برای اجرای GRE هر دو Agent باید آنلاین باشند."});return}
+  var cfg struct{Local string `json:"local_tunnel_ip"`;Remote string `json:"remote_tunnel_ip"`}
+  if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.Local)==nil||net.ParseIP(cfg.Local).To4()==nil||net.ParseIP(cfg.Remote)==nil||net.ParseIP(cfg.Remote).To4()==nil||cfg.Local==cfg.Remote {writeJSON(w,400,map[string]string{"error":"GRE tunnel IP configuration is invalid"});return}
+  if net.ParseIP(iranPublic.String)==nil||net.ParseIP(iranPublic.String).To4()==nil||net.ParseIP(outsideAddress.String)==nil||net.ParseIP(outsideAddress.String).To4()==nil {writeJSON(w,400,map[string]string{"error":"GRE currently requires valid public IPv4 addresses on both nodes"});return}
+  iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")[:8]
+  iranPayload,_:=json.Marshal(map[string]string{"tunnel_id":tunnelID,"interface":iface,"local_public_ip":iranPublic.String,"remote_public_ip":outsideAddress.String,"local_tunnel_ip":cfg.Local,"remote_tunnel_ip":cfg.Remote})
+  outsidePayload,_:=json.Marshal(map[string]string{"tunnel_id":tunnelID,"interface":iface,"local_public_ip":outsideAddress.String,"remote_public_ip":iranPublic.String,"local_tunnel_ip":cfg.Remote,"remote_tunnel_ip":cfg.Local})
+  _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'gre_apply',$2::jsonb,'queued',now()+interval '5 minutes'),($3,'gre_apply',$4::jsonb,'queued',now()+interval '5 minutes')`,iranNodeID,string(iranPayload),q.OutsideNodeID,string(outsidePayload))
+  nextStatus="applying"
+ }
+ if err==nil{_,err=tx.ExecContext(r.Context(),"UPDATE tunnels SET status=$2,updated_at=now() WHERE id=$1::uuid",tunnelID,nextStatus)}
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not complete server pairing"});return}
  _,_=tx.ExecContext(r.Context(),"INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','tunnel.servers_paired',$1,jsonb_build_object('tunnel_id',$2,'outside_node_id',$3,'engine',$4))",iranNodeID,tunnelID,q.OutsideNodeID,engine)
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit server pairing"});return}
- writeJSON(w,200,map[string]any{"id":tunnelID,"status":"paired","iran_node_id":iranNodeID,"outside_node_id":q.OutsideNodeID,"engine":engine,"message":"Servers paired. Engine deployment is not yet enabled for this tunnel."})
+ message:="Servers paired. Engine deployment is not yet enabled for this tunnel."
+ if nextStatus=="applying"{message="GRE apply commands queued on both nodes. The tunnel becomes active only after both Agents confirm success."}
+ writeJSON(w,200,map[string]any{"id":tunnelID,"status":nextStatus,"iran_node_id":iranNodeID,"outside_node_id":q.OutsideNodeID,"engine":engine,"message":message})
 }
 
 func encodePairCode(raw []byte)string {
