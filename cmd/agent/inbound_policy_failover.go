@@ -82,8 +82,14 @@ func checkInboundPolicyRouteFailover(payload map[string]any)(map[string]any,erro
   if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return nil,fmt.Errorf("could not restore fail-closed route guard: %w",err)}
   hasDefault=true
  }
+ activeID:=stringField(payload,"last_active_tunnel_id")
+ recoveryCount:=0
+ switch v:=payload["primary_recovery_count"].(type) {
+ case float64: recoveryCount=int(v)
+ case int: recoveryCount=v
+ }
+ if recoveryCount<0||recoveryCount>=inboundPolicyPrimaryRecoveryChecks { recoveryCount=0 }
  selected,state,primaryOK,backupOK,nextRecoveryCount:=chooseInboundPolicyPathWithHysteresis(primary,backups,activeID,recoveryCount,inboundPolicyPathReachable)
- activeID:=stringField(payload,"last_active_tunnel_id")\n recoveryCount:=0\n switch v:=payload["primary_recovery_count"].(type){case float64: recoveryCount=int(v);case int: recoveryCount=v}\n if recoveryCount<0||recoveryCount>=inboundPolicyPrimaryRecoveryChecks { recoveryCount=0 }
  if state=="all_down" {
   if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return nil,fmt.Errorf("all GRE paths are unreachable and fail-closed route could not be installed: %w",err)}
   if !ruleExists { if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err} }
