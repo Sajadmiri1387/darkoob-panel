@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Cable, Copy, KeyRound, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
+import { Copy, KeyRound, ShieldCheck, UserPlus } from 'lucide-react'
 
 type Panel = { id: string; name: string; last_status: string }
 type Inbound = { id: number; remark?: string; protocol?: string; port?: number; enable?: boolean; clients?: any[] }
