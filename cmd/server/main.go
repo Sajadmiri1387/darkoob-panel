@@ -97,7 +97,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_node ON agent_tokens(node_id);
 CREATE TABLE IF NOT EXISTS node_commands (
  id BIGSERIAL PRIMARY KEY,
  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
- command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove')),
+ command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove','gre_route_failover_check')),
  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','succeeded','failed','expired')),
  lease_token_hash TEXT,
@@ -115,15 +115,30 @@ CREATE TABLE IF NOT EXISTS tunnel_routes (
  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
  destination_cidr CIDR NOT NULL,
  peer_ip INET NOT NULL,
+ backup_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL,
+ backup_interface TEXT,
+ backup_peer_ip INET,
+ active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL,
+ failover_state TEXT NOT NULL DEFAULT 'primary' CHECK (failover_state IN ('primary','backup','both_down','degraded')),
+ next_check_at TIMESTAMPTZ,
+ last_check_at TIMESTAMPTZ,
  status TEXT NOT NULL DEFAULT 'applying' CHECK (status IN ('applying','active','removing','failed','degraded')),
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  UNIQUE(tunnel_id,node_id,destination_cidr)
 );
 CREATE INDEX IF NOT EXISTS idx_tunnel_routes_tunnel ON tunnel_routes(tunnel_id,created_at DESC);
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_interface TEXT;
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_peer_ip INET;
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS failover_state TEXT NOT NULL DEFAULT 'primary';
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ;
+ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS last_check_at TIMESTAMPTZ;
+
 
 ALTER TABLE node_commands DROP CONSTRAINT IF EXISTS node_commands_command_type_check;
-ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove'));
+ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove','gre_route_failover_check'));
 CREATE TABLE IF NOT EXISTS node_metrics (id BIGSERIAL PRIMARY KEY,node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,cpu_percent DOUBLE PRECISION NOT NULL DEFAULT 0,memory_total_bytes BIGINT NOT NULL DEFAULT 0,memory_used_bytes BIGINT NOT NULL DEFAULT 0,network_rx_bytes BIGINT NOT NULL DEFAULT 0,network_tx_bytes BIGINT NOT NULL DEFAULT 0,recorded_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_node_metrics_latest ON node_metrics(node_id,recorded_at DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
