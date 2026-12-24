@@ -24,7 +24,17 @@ case "$arch" in x86_64|amd64) asset="darkoob-agent-linux-amd64";; aarch64|arm64)
 base="https://github.com/Sajadmiri1387/darkoob-panel/releases/latest/download"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL "$base/$asset" -o "$tmp/$asset"
+effective_url="$(curl -fsSL -o "$tmp/$asset" -w '%{url_effective}' "$base/$asset")"
+if [[ ! "$effective_url" =~ /releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)/ ]]; then
+  echo "Could not determine the Agent release version from GitHub." >&2
+  exit 1
+fi
+release_tag="${BASH_REMATCH[1]}"
+minimum_tag="v0.8.0"
+if [[ "$(printf '%s\\n' "$minimum_tag" "$release_tag" | sort -V | head -n1)" != "$minimum_tag" ]]; then
+  echo "Agent release $release_tag is too old; Darkoob requires $minimum_tag or newer." >&2
+  exit 1
+fi
 curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
 (cd "$tmp" && grep -F " $asset" SHA256SUMS | sha256sum --check --status) || { echo "Agent checksum verification failed" >&2; exit 1; }
 
