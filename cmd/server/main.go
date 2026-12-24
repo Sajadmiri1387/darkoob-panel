@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS partner_resource_access (
  UNIQUE(partner_user_id,resource_type,resource_id)
 );
 CREATE INDEX IF NOT EXISTS idx_partner_resource_access_lookup ON partner_resource_access(partner_user_id,resource_type);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_saanei_panel_exclusive ON partner_resource_access(resource_id) WHERE resource_type='saanei_panel';
 ALTER TABLE tunnels ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
 
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
