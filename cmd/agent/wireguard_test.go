@@ -1,6 +1,11 @@
 package main
 
-import "testing"
+import (
+ "encoding/json"
+ "os"
+ "path/filepath"
+ "testing"
+)
 
 func validWireGuardPayload() map[string]any {
 	return map[string]any{
@@ -37,4 +42,36 @@ func TestValidateWireGuardRejectsNonHostAllowedIP(t *testing.T) {
 func TestValidateWireGuardRejectsInvalidPort(t *testing.T) {
 	p := validWireGuardPayload(); p["listen_port"] = float64(70000)
 	if _, _, _, _, err := validateWireGuard(p); err == nil { t.Fatal("invalid listen port accepted") }
+}
+
+func TestPersistWireGuardStateKeepsPrivateKeyOutOfRecoveryFile(t *testing.T) {
+	dir := t.TempDir()
+	tokenFile := filepath.Join(dir, "node-token")
+	t.Setenv("DARKOOB_TOKEN_FILE", tokenFile)
+	payload := map[string]any{
+		"interface": "dkwg1234abcd",
+		"local_address": "10.77.0.1/24",
+		"peer_address": "10.77.0.2/32",
+		"listen_port": float64(51820),
+		"peer_public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"peer_endpoint": "192.0.2.10:51820",
+		"private_key": "must-never-be-persisted",
+	}
+	if err := persistWireGuardState("dkwg1234abcd", payload); err != nil {
+		t.Fatalf("persist recovery state: %v", err)
+	}
+	path := filepath.Join(dir, "wireguard", "dkwg1234abcd.json")
+	info, err := os.Stat(path)
+	if err != nil { t.Fatal(err) }
+	if info.Mode().Perm() != 0600 { t.Fatalf("recovery file mode = %o, want 600", info.Mode().Perm()) }
+	raw, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	var saved map[string]any
+	if err := json.Unmarshal(raw, &saved); err != nil { t.Fatal(err) }
+	if _, ok := saved["private_key"]; ok { t.Fatal("private key was written to recovery state") }
+	if saved["peer_public_key"] != payload["peer_public_key"] { t.Fatal("public key missing from recovery state") }
+}
+
+func TestWireGuardStatePathRejectsInvalidInterface(t *testing.T) {
+	if _, err := wireGuardStatePath("wg0;id"); err == nil { t.Fatal("unsafe interface name accepted") }
 }
