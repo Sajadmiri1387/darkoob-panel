@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Copy, Fingerprint, Plus, ShieldCheck, WandSparkles } from 'lucide-react'
 
-type Panel={id:string;name:string;last_status:string}
+type Panel={id:string;name:string;node_id?:string;last_status:string}
 type Candidate={target:string;host:string;ip?:string;port:number;latency_ms:number;feasible:boolean;tls_version?:string;h2:boolean;x25519:boolean;cert_valid:boolean;reason?:string;server_names?:string[]}
-type Tunnel={id:string;name:string;engine:string;status:string}
+type Tunnel={id:string;name:string;engine:string;status:string;endpoints?:{node_id:string;side:string}[]}
 type Created={inbound_id:number;port:number;server_name:string;dest:string;public_key:string;short_id:string;flow:string;verified?:boolean;probe_latency_ms?:number;probe_tls_version?:string;route_status?:string}
 export default function SaaneiInboundBuilder(){
  const [panels,setPanels]=useState<Panel[]>([]),[panelID,setPanelID]=useState('')
  const [buildMode,setBuildMode]=useState<'direct'|'gre'>('direct'),[tunnels,setTunnels]=useState<Tunnel[]>([]),[tunnelID,setTunnelID]=useState(''),[destinationCIDR,setDestinationCIDR]=useState('')
+ const selectedPanel=panels.find(p=>p.id===panelID)
+ const eligibleTunnels=tunnels.filter(t=>!!selectedPanel?.node_id&&t.endpoints?.some(e=>e.side==='local'&&e.node_id===selectedPanel.node_id))
+ useEffect(()=>{if(buildMode==='gre'&&eligibleTunnels.length&&!eligibleTunnels.some(t=>t.id===tunnelID))setTunnelID(eligibleTunnels[0].id)},[buildMode,panelID,tunnels.length])
  const [remark,setRemark]=useState('Direct · VLESS Reality'),[port,setPort]=useState('443'),[dest,setDest]=useState('www.microsoft.com:443'),[sni,setSni]=useState('www.microsoft.com')
  const [busy,setBusy]=useState(false),[scanning,setScanning]=useState(false),[scanResults,setScanResults]=useState<Candidate[]>([]),[message,setMessage]=useState(''),[created,setCreated]=useState<Created|null>(null)
- useEffect(()=>{Promise.all([fetch('/api/v1/saanei/panels',{credentials:'include'}),fetch('/api/v1/tunnels',{credentials:'include'})]).then(async([pr,tr])=>{const [pd,td]=await Promise.all([pr.json(),tr.json()]);if(!pr.ok)throw new Error(pd.error||'دریافت پنل‌ها ناموفق بود');if(!tr.ok)throw new Error(td.error||'دریافت تانل‌ها ناموفق بود');setPanels(pd.items||[]);if(pd.items?.length)setPanelID(pd.items[0].id);const active=(td.items||[]).filter((x:Tunnel)=>x.engine==='gre'&&x.status==='active');setTunnels(active);if(active.length)setTunnelID(active[0].id)}).catch(e=>setMessage(e.message))},[])
+ useEffect(()=>{Promise.all([fetch('/api/v1/saanei/panels',{credentials:'include'}),fetch('/api/v1/tunnels',{credentials:'include'})]).then(async([pr,tr])=>{const [pd,td]=await Promise.all([pr.json(),tr.json()]);if(!pr.ok)throw new Error(pd.error||'دریافت پنل‌ها ناموفق بود');if(!tr.ok)throw new Error(td.error||'دریافت تانل‌ها ناموفق بود');setPanels(pd.items||[]);if(pd.items?.length)setPanelID(pd.items[0].id);const active=(td.items||[]).filter((x:Tunnel)=>x.engine==='gre'&&x.status==='active');setTunnels(active)}).catch(e=>setMessage(e.message))},[])
  async function scanTargets(){
   if(!panelID){setMessage('ابتدا پنل سنایی را انتخاب کن.');return}
   setScanning(true);setMessage('');setScanResults([])
@@ -29,7 +32,7 @@ export default function SaaneiInboundBuilder(){
    <div className="partner-provisioning-note"><ShieldCheck size={17}/> دارکوب کلید X25519 را از خود پنل می‌گیرد؛ کلید خصوصی به مرورگر ارسال نمی‌شود. قبل از ساخت، پورت آزاد بررسی می‌شود.</div>
    <form className="saanei-reality-form" onSubmit={create}>
     <div className="saanei-build-mode"><button type="button" className={buildMode==='direct'?'selected':''} onClick={()=>setBuildMode('direct')}>اینباند مستقیم</button><button type="button" className={buildMode==='gre'?'selected':''} onClick={()=>setBuildMode('gre')}>اینباند با مسیر GRE</button></div>
-    {buildMode==='gre'&&<><label>تونل GRE فعال<select value={tunnelID} onChange={e=>setTunnelID(e.target.value)} required><option value="">انتخاب تونل فعال</option>{tunnels.map(t=><option key={t.id} value={t.id}>{t.name} · {t.id.slice(0,8)}</option>)}</select></label><label>شبکه مقصد از مسیر تونل<input value={destinationCIDR} onChange={e=>setDestinationCIDR(e.target.value)} placeholder="مثلاً 203.0.113.0/24" required/><small>فقط IPv4 با پیشوند /8 تا /32؛ مسیر پیش‌فرض مجاز نیست.</small></label><div className="partner-provisioning-note">این Route در جدول مسیریابی سرور ایران اعمال می‌شود و به یک اینباند خاص محدود نیست؛ تمام ترافیک سرور به این CIDR از GRE عبور می‌کند.</div>{!tunnels.length&&<p className="account-message">برای ساخت این نوع، ابتدا باید یک تونل GRE فعال داشته باشی.</p>}</>}
+    {buildMode==='gre'&&<><label>تونل GRE فعال<select value={tunnelID} onChange={e=>setTunnelID(e.target.value)} required><option value="">انتخاب تونل فعال</option>{eligibleTunnels.map(t=><option key={t.id} value={t.id}>{t.name} · {t.id.slice(0,8)}</option>)}</select></label><label>شبکه مقصد از مسیر تونل<input value={destinationCIDR} onChange={e=>setDestinationCIDR(e.target.value)} placeholder="مثلاً 203.0.113.0/24" required/><small>فقط IPv4 با پیشوند /8 تا /32؛ مسیر پیش‌فرض مجاز نیست.</small></label><div className="partner-provisioning-note">این Route در جدول مسیریابی سرور ایران اعمال می‌شود و به یک اینباند خاص محدود نیست؛ تمام ترافیک سرور به این CIDR از GRE عبور می‌کند.</div>{!selectedPanel?.node_id&&<p className="account-message">ابتدا در تنظیمات پنل سنایی، سرور میزبان آن را مشخص کن.</p>}{selectedPanel?.node_id&&!eligibleTunnels.length&&<p className="account-message">برای سرور میزبان این پنل، تونل GRE فعالی پیدا نشد. سرور محلی تونل باید با سرور میزبان پنل یکسان باشد.</p>}</>}
     <label>پنل سنایی<select value={panelID} onChange={e=>setPanelID(e.target.value)} required><option value="">انتخاب پنل</option>{panels.map(p=><option key={p.id} value={p.id}>{p.name} · {p.last_status}</option>)}</select></label>
     <label>نام اینباند<input value={remark} onChange={e=>setRemark(e.target.value)} maxLength={120} required/></label>
     <label>پورت ورودی<input type="number" min="1" max="65535" value={port} onChange={e=>setPort(e.target.value)} required/></label>
