@@ -403,7 +403,6 @@ function SaaneiManager(){
 }
 
 export default function App() {
- const [mobileOpen,setMobileOpen]=useState(false)
  const [language,setLanguage]=useState<'fa'|'en'>(()=>localStorage.getItem('darkoob-language')==='en'?'en':'fa')
  useEffect(()=>{localStorage.setItem('darkoob-language',language)},[language])
  const [active,setActive]=useState(()=>window.location.hash.replace('#/','')||'overview')
@@ -414,7 +413,7 @@ export default function App() {
  const enLabels=['Dashboard','Users','Partners','Partner portal','Saanei panels','Inbound builder','Cloudflare DNS','Network map','Servers','Tunnel management','Tunnel sales','Monitoring','Events','Plans & License','Settings']
  const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
- function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
+ function go(id:string){window.location.hash='/'+id;setActive(id);window.scrollTo({top:0,behavior:'smooth'})}
  function PageContent(){
   switch(active){
    case 'users':return <><div className="dk-page-title"><div><span>ACCESS CONTROL / ۰۸</span><h2>مدیریت کاربران</h2><p>ایجاد حساب، تخصیص نقش و لغو دسترسی‌ها</p></div></div><UsersPanel/></>
