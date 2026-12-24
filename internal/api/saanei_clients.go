@@ -83,22 +83,35 @@ func saaneiMutationResult(resp *http.Response)error{
 func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id")
  base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
- var q struct{InboundID int64 `json:"inbound_id"`;Email string `json:"email"`;ExpiryTime int64 `json:"expiry_time"`;TotalGB float64 `json:"total_gb"`;LimitIP int `json:"limit_ip"`;Flow string `json:"flow"`}
+ var q struct{InboundID int64 `json:"inbound_id"`;Email string `json:"email"`;Comment string `json:"comment"`;ExpiryTime int64 `json:"expiry_time"`;TotalGB float64 `json:"total_gb"`;LimitIP int `json:"limit_ip"`;Flow string `json:"flow"`}
  if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
- q.Email=strings.TrimSpace(q.Email)
- if q.InboundID<=0||!validSaaneiClientEmail(q.Email)||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0||len(q.Flow)>64||strings.ContainsAny(q.Flow," \t\r\n") {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
+ q.Email=strings.TrimSpace(q.Email);q.Comment=strings.TrimSpace(q.Comment)
+ if len([]rune(q.Comment))>120||q.InboundID<=0||!validSaaneiClientEmail(q.Email)||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0||len(q.Flow)>64||strings.ContainsAny(q.Flow," \t\r\n") {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
+ reserved:=false
+ partnerID:=""
+ if partner,ok:=s.partnerSession(r);ok{
+  partnerID=partner.ID
+  result,reserveErr:=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=used_gb+$2::numeric,used_users=used_users+1,updated_at=now() WHERE user_id=$1 AND enabled=true AND (quota_gb=0 OR ($2::numeric>0 AND used_gb+$2::numeric<=quota_gb)) AND (user_quota=0 OR used_users+1<=user_quota)`,partnerID,q.TotalGB)
+  if reserveErr!=nil{writeJSON(w,500,map[string]string{"error":"could not reserve partner allowance"});return}
+  affected,_:=result.RowsAffected()
+  if affected==0{writeJSON(w,402,map[string]string{"error":"partner allowance is insufficient: check remaining GB and user count"});return}
+  reserved=true
+ }
+ releaseAllowance:=func(){if reserved{if partnerID!=""{_,_=s.db.ExecContext(r.Context(),`DELETE FROM partner_client_allocations WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3`,partnerID,id,q.Email)};_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric),used_users=GREATEST(0,used_users-1),updated_at=now() WHERE user_id=$1`,partnerID,q.TotalGB);reserved=false}}
+ if partnerID!=""{if _,err=s.db.ExecContext(r.Context(),`INSERT INTO partner_client_allocations(partner_user_id,panel_id,client_email,customer_name,inbound_id,allocated_gb) VALUES($1,$2,$3,$4,$5,$6)`,partnerID,id,q.Email,q.Comment,q.InboundID,q.TotalGB);err!=nil{releaseAllowance();writeJSON(w,500,map[string]string{"error":"could not register partner client allocation"});return}}
  totalBytes:=int64(q.TotalGB*1024*1024*1024)
- payload:=map[string]any{"client":map[string]any{"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0,"flow":q.Flow},"inboundIds":[]int64{q.InboundID}}
+ payload:=map[string]any{"client":map[string]any{"email":q.Email,"comment":q.Comment,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0,"flow":q.Flow},"inboundIds":[]int64{q.InboundID}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiJSONRequest(ctx,client,base,"/panel/api/clients/add",http.MethodPost,csrf,payload)
- if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
+ if err!=nil{releaseAllowance();writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
  if saaneiEndpointMissing(resp){
-  legacyID,idErr:=randomSaaneiClientID();if idErr!=nil{writeJSON(w,500,map[string]string{"error":"could not generate client credentials"});return}
-  legacyClient:=map[string]any{"id":legacyID,"password":legacyID,"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":"","subId":legacyID,"flow":q.Flow}
+  legacyID,idErr:=randomSaaneiClientID();if idErr!=nil{releaseAllowance();writeJSON(w,500,map[string]string{"error":"could not generate client credentials"});return}
+  legacyClient:=map[string]any{"id":legacyID,"password":legacyID,"email":q.Email,"comment":q.Comment,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":"","subId":legacyID,"flow":q.Flow}
   resp,err=saaneiLegacyClientRequest(ctx,client,base,csrf,q.InboundID,legacyClient)
-  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client API"});return}
+  if err!=nil{releaseAllowance();writeJSON(w,502,map[string]string{"error":"could not reach legacy client API"});return}
  }
- if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ if err=saaneiMutationResult(resp);err!=nil{releaseAllowance();writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ reserved=false
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,201,map[string]any{"status":"created","email":q.Email,"message":"Client created on the Saanei panel."})
 }
@@ -141,20 +154,31 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  if err=json.Unmarshal(body,&envelope);err!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"panel returned an invalid inbound list"});return}
  inboundID,clientData,err:=findSaaneiClient(envelope.Obj,email)
  if err!=nil{writeJSON(w,404,map[string]string{"error":err.Error()});return}
+ partnerDelta:=0.0;partnerOwner:="";if partner,ok:=s.partnerSession(r);ok{
+  partnerOwner=partner.ID
+  var oldGB float64
+  if err:=s.db.QueryRowContext(r.Context(),`SELECT allocated_gb FROM partner_client_allocations WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3`,partner.ID,id,email).Scan(&oldGB);err!=nil{writeJSON(w,403,map[string]string{"error":"this client is not assigned to your partner account"});return}
+  if q.TotalGB!=nil{
+   if *q.TotalGB<=0{writeJSON(w,400,map[string]string{"error":"partner clients must keep a positive finite GB allocation"});return}
+   partnerDelta=*q.TotalGB-oldGB
+   if partnerDelta>0{res,err:=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=used_gb+$2::numeric,updated_at=now() WHERE user_id=$1 AND enabled=true AND (quota_gb=0 OR used_gb+$2::numeric<=quota_gb)`,partner.ID,partnerDelta);if err!=nil{writeJSON(w,500,map[string]string{"error":"could not reserve additional partner quota"});return};n,_:=res.RowsAffected();if n==0{writeJSON(w,402,map[string]string{"error":"remaining partner GB quota is insufficient"});return}}
+  }
+ }
  if q.Enable!=nil{clientData["enable"]=*q.Enable}
  if q.ExpiryTime!=nil{clientData["expiryTime"]=*q.ExpiryTime}
  if q.TotalGB!=nil{clientData["totalGB"]=int64(*q.TotalGB*1024*1024*1024)}
  if q.LimitIP!=nil{clientData["limitIp"]=*q.LimitIP}
  path:="/panel/api/clients/update/"+url.PathEscape(email)
  resp,err:=saaneiJSONRequest(ctx,client,base,path,http.MethodPost,csrf,clientData)
- if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client update API"});return}
+ if err!=nil{if partnerDelta>0{_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric) WHERE user_id=$1`,partnerOwner,partnerDelta)};writeJSON(w,502,map[string]string{"error":"could not reach client update API"});return}
  if saaneiEndpointMissing(resp){
   clientID:=saaneiLegacyClientID(clientData)
-  if clientID==""{writeJSON(w,502,map[string]string{"error":"legacy panel client has no usable identifier"});return}
+  if clientID==""{if partnerDelta>0{_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric) WHERE user_id=$1`,partnerOwner,partnerDelta)};writeJSON(w,502,map[string]string{"error":"legacy panel client has no usable identifier"});return}
   resp,err=saaneiLegacyUpdateClientRequest(ctx,client,base,csrf,inboundID,clientID,clientData)
-  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client update API"});return}
+  if err!=nil{if partnerDelta>0{_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric) WHERE user_id=$1`,partnerOwner,partnerDelta)};writeJSON(w,502,map[string]string{"error":"could not reach legacy client update API"});return}
  }
- if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ if err=saaneiMutationResult(resp);err!=nil{if partnerDelta>0{_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric) WHERE user_id=$1`,partnerOwner,partnerDelta)};writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ if partnerOwner!=""&&q.TotalGB!=nil{tx,e:=s.db.BeginTx(r.Context(),nil);if e!=nil{writeJSON(w,500,map[string]string{"error":"client updated on panel but partner quota reconciliation could not start"});return};_,e=tx.ExecContext(r.Context(),`UPDATE partner_client_allocations SET allocated_gb=$4::numeric,updated_at=now() WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3`,partnerOwner,id,email,*q.TotalGB);if e==nil&&partnerDelta<0{_,e=tx.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb+$2::numeric),updated_at=now() WHERE user_id=$1`,partnerOwner,partnerDelta)};if e==nil{e=tx.Commit()}else{_ = tx.Rollback()};if e!=nil{writeJSON(w,500,map[string]string{"error":"client updated on panel but partner quota reconciliation failed; retry reconciliation"});return}}
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,200,map[string]any{"status":"updated","email":email})
 }
@@ -163,6 +187,7 @@ func (s *Server) deleteSaaneiClient(w http.ResponseWriter,r *http.Request){
  id:=r.PathValue("id");email:=strings.TrimSpace(r.PathValue("email"))
  if !validSaaneiClientEmail(email){writeJSON(w,400,map[string]string{"error":"valid client email is required"});return}
  base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ partnerID:="";if partner,ok:=s.partnerSession(r);ok{partnerID=partner.ID;var allocated float64;if err:=s.db.QueryRowContext(r.Context(),`SELECT allocated_gb FROM partner_client_allocations WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3`,partnerID,id,email).Scan(&allocated);err!=nil{writeJSON(w,403,map[string]string{"error":"this client is not assigned to your partner account"});return}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/clients/del/"+url.PathEscape(email),csrf,nil,"")
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client delete API"});return}
@@ -178,13 +203,16 @@ func (s *Server) deleteSaaneiClient(w http.ResponseWriter,r *http.Request){
   if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client delete API"});return}
  }
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ if partnerID!=""{tx,e:=s.db.BeginTx(r.Context(),nil);if e!=nil{writeJSON(w,500,map[string]string{"error":"client deleted but partner quota reconciliation is pending"});return};var gb float64;e=tx.QueryRowContext(r.Context(),`SELECT allocated_gb FROM partner_client_allocations WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3 FOR UPDATE`,partnerID,id,email).Scan(&gb);if e==nil{_,e=tx.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric),used_users=GREATEST(0,used_users-1),updated_at=now() WHERE user_id=$1`,partnerID,gb)};if e==nil{_,e=tx.ExecContext(r.Context(),`DELETE FROM partner_client_allocations WHERE partner_user_id=$1 AND panel_id=$2 AND client_email=$3`,partnerID,id,email)};if e==nil{e=tx.Commit()}else{_ = tx.Rollback()};if e!=nil{writeJSON(w,500,map[string]string{"error":"client deleted but partner quota reconciliation failed"});return}}
  w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) renewSaaneiClient(w http.ResponseWriter,r *http.Request){
- var q struct{ExpiryTime int64 `json:"expiry_time"`;TotalGB *float64 `json:"total_gb"`}
+ var q struct{ExpiryTime int64 `json:"expiry_time"`;Days int `json:"days"`;TotalGB *float64 `json:"total_gb"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
- if q.ExpiryTime<0||q.TotalGB!=nil&&(*q.TotalGB<0||*q.TotalGB>100000){writeJSON(w,400,map[string]string{"error":"invalid renewal values"});return}
+ if q.ExpiryTime<0||q.Days<0||q.Days>3650||q.TotalGB!=nil&&(*q.TotalGB<0||*q.TotalGB>100000){writeJSON(w,400,map[string]string{"error":"invalid renewal values"});return}
+ if q.Days>0{base,client,_,err:=s.saaneiPanelSession(r,r.PathValue("id"));if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return};ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel();resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/inbounds/list","",nil,"");if err!=nil{writeJSON(w,502,map[string]string{"error":"could not inspect current client expiry"});return};body,err:=io.ReadAll(io.LimitReader(resp.Body,8<<20));resp.Body.Close();var envelope saaneiEnvelope;if err!=nil||json.Unmarshal(body,&envelope)!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"could not inspect current client expiry"});return};_,data,err:=findSaaneiClient(envelope.Obj,strings.TrimSpace(r.PathValue("email")));if err!=nil{writeJSON(w,404,map[string]string{"error":"client not found"});return};current:=int64(0);switch v:=data["expiryTime"].(type){case float64:current=int64(v);case int64:current=v};now:=time.Now().UnixMilli();if current<now{current=now};q.ExpiryTime=current+int64(q.Days)*24*time.Hour.Milliseconds()}
+ if q.ExpiryTime==0{writeJSON(w,400,map[string]string{"error":"expiry_time or positive days is required"});return}
  payload:=map[string]any{"expiry_time":q.ExpiryTime}
  if q.TotalGB!=nil{payload["total_gb"]=*q.TotalGB}
  body,_:=json.Marshal(payload)

@@ -9,6 +9,7 @@ import (
  "encoding/hex"
  "encoding/json"
  "net/http"
+ "net"
  "os"
  "strings"
  "time"
@@ -45,6 +46,7 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("PUT /api/v1/partners/{id}/resources",s.setPartnerResources)
  mux.HandleFunc("GET /api/v1/partner/me",s.partnerMe)
  mux.HandleFunc("GET /api/v1/partner/resources",s.partnerResources)
+ mux.HandleFunc("GET /api/v1/partner/clients",s.listPartnerClientAllocations)
  mux.HandleFunc("GET /api/v1/partner/customers",s.listPartnerCustomers)
  mux.HandleFunc("POST /api/v1/partner/customers",s.createPartnerCustomer)
  mux.HandleFunc("PATCH /api/v1/partner/customers/{customerID}",s.updatePartnerCustomer)
@@ -69,6 +71,8 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/test",s.testSaaneiPanel)
  mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds",s.listSaaneiInbounds)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds",s.addSaaneiInbound)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/reality",s.createSaaneiRealityInbound)
+ mux.HandleFunc("POST /api/v1/saanei/panels/{id}/reality/scan",s.scanSaaneiRealityTargets)
  mux.HandleFunc("PATCH /api/v1/saanei/panels/{id}/inbounds/{inboundID}",s.updateSaaneiInbound)
  mux.HandleFunc("GET /api/v1/saanei/panels/{id}/inbounds/{inboundID}/config",s.getSaaneiInboundConfig)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/inbounds/{inboundID}/enable",s.enableSaaneiInbound)
@@ -84,6 +88,9 @@ func New(db *sql.DB, token, corsOrigin string) http.Handler {
  mux.HandleFunc("GET /api/v1/saanei/panels/{id}/clients/{email}/traffic",s.getSaaneiClientTraffic)
  mux.HandleFunc("POST /api/v1/saanei/panels/{id}/clients/{email}/reset-traffic",s.resetSaaneiClientTraffic)
  mux.HandleFunc("DELETE /api/v1/saanei/panels/{id}",s.deleteSaaneiPanel)
+ mux.HandleFunc("GET /api/v1/tunnel-sales/codes",s.listTunnelSaleCodes)
+ mux.HandleFunc("POST /api/v1/tunnel-sales/codes",s.createTunnelSaleCode)
+ mux.HandleFunc("POST /api/v1/tunnel-sales/redeem",s.redeemTunnelSaleCode)
  mux.HandleFunc("GET /api/v1/cloudflare/connections",s.listCloudflareConnections)
  mux.HandleFunc("POST /api/v1/cloudflare/connections",s.createCloudflareConnection)
  mux.HandleFunc("DELETE /api/v1/cloudflare/connections/{id}",s.deleteCloudflareConnection)
@@ -168,14 +175,23 @@ func (s *Server) heartbeat(w http.ResponseWriter,r *http.Request) {
  var n struct {
   ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`
   CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`
-  NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`
+  NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`; PublicAddress string `json:"public_address"`
  }
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,1<<20)).Decode(&n);err!=nil{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return}
  n.ID=strings.TrimSpace(n.ID);n.Name=strings.TrimSpace(n.Name)
  if n.ID==""||n.Name==""||n.CPUPercent<0||n.CPUPercent>100{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid node identity or telemetry values"});return}
+ publicIP:=""
+ if parsed:=net.ParseIP(strings.TrimSpace(n.PublicAddress));parsed!=nil&&parsed.IsGlobalUnicast()&&!parsed.IsPrivate()&&!parsed.IsLoopback()&&!parsed.IsLinkLocalUnicast()&&!parsed.IsUnspecified(){publicIP=parsed.String()}
+ oldPublicIP:=sql.NullString{}
+ if publicIP!=""{_ = s.db.QueryRowContext(r.Context(),`SELECT host(public_address) FROM nodes WHERE id=$1`,n.ID).Scan(&oldPublicIP)}
  result,err:=s.db.ExecContext(r.Context(),`UPDATE nodes SET name=$1,os=$2,architecture=$3,agent_version=NULLIF($4,''),status='online',last_seen_at=now() WHERE id=$5 AND EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$5 AND token_hash=$6 AND revoked_at IS NULL)`,n.Name,n.OS,n.Arch,n.AgentVersion,n.ID,hashToken(token))
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save heartbeat"});return}
  count,_:=result.RowsAffected();if count==0{writeJSON(w,http.StatusForbidden,map[string]string{"error":"credential does not belong to this node"});return}
+ if publicIP!=""&&(!oldPublicIP.Valid||oldPublicIP.String!=publicIP){
+  if _,ipErr:=s.db.ExecContext(r.Context(),`UPDATE nodes SET public_address=$1::inet WHERE id=$2 AND EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$2 AND token_hash=$3 AND revoked_at IS NULL)`,publicIP,n.ID,hashToken(token));ipErr==nil{
+   go func(nodeID string){ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel();s.syncCloudflareForNode(ctx,nodeID)}(n.ID)
+  }
+ }
  _,err=s.db.ExecContext(r.Context(),`INSERT INTO node_metrics(node_id,cpu_percent,memory_total_bytes,memory_used_bytes,network_rx_bytes,network_tx_bytes,recorded_at) VALUES($1,$2,$3,$4,$5,$6,now())`,n.ID,n.CPUPercent,n.MemoryTotal,n.MemoryUsed,n.NetworkRX,n.NetworkTX)
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save node telemetry"});return}
  if err=s.expireTunnelCommands(r.Context());err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not reconcile expired Agent commands"});return}

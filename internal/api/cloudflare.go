@@ -24,9 +24,11 @@ type cloudflareConnection struct {
  Domain string `json:"domain"`
  RecordType string `json:"record_type"`
  Proxied bool `json:"proxied"`
+ NodeID string `json:"node_id"`
  UpdatedAt time.Time `json:"updated_at"`
 }
 
+var cloudflareAPIBaseURL="https://api.cloudflare.com/client/v4"
 var cloudflareDomainPattern=regexp.MustCompile(`^(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 func (s *Server) encryptCloudflareToken(value string)([]byte,error){
  if len(s.saaneiKey)!=32{return nil,errors.New("secret encryption key is unavailable")}
@@ -51,7 +53,7 @@ type cloudflareEnvelope struct{
 func cloudflareCall(ctx context.Context,token,method,path string,body any)(json.RawMessage,error){
  var reader io.Reader
  if body!=nil{b,err:=json.Marshal(body);if err!=nil{return nil,err};reader=strings.NewReader(string(b))}
- req,err:=http.NewRequestWithContext(ctx,method,"https://api.cloudflare.com/client/v4"+path,reader);if err!=nil{return nil,err}
+ req,err:=http.NewRequestWithContext(ctx,method,cloudflareAPIBaseURL+path,reader);if err!=nil{return nil,err}
  req.Header.Set("Authorization","Bearer "+token);req.Header.Set("Accept","application/json")
  if body!=nil{req.Header.Set("Content-Type","application/json")}
  client:=&http.Client{Timeout:15*time.Second}
@@ -67,10 +69,10 @@ func cloudflareCall(ctx context.Context,token,method,path string,body any)(json.
 }
 func (s *Server) listCloudflareConnections(w http.ResponseWriter,r *http.Request){
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,name,zone_id,domain,record_type,proxied,updated_at FROM cloudflare_connections ORDER BY name`)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,name,zone_id,domain,record_type,proxied,COALESCE(node_id,''),updated_at FROM cloudflare_connections ORDER BY name`)
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load Cloudflare connections"});return};defer rows.Close()
  items:=make([]cloudflareConnection,0)
- for rows.Next(){var c cloudflareConnection;if err=rows.Scan(&c.ID,&c.Name,&c.ZoneID,&c.Domain,&c.RecordType,&c.Proxied,&c.UpdatedAt);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read Cloudflare connections"});return};items=append(items,c)}
+ for rows.Next(){var c cloudflareConnection;if err=rows.Scan(&c.ID,&c.Name,&c.ZoneID,&c.Domain,&c.RecordType,&c.Proxied,&c.NodeID,&c.UpdatedAt);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read Cloudflare connections"});return};items=append(items,c)}
  writeJSON(w,200,map[string]any{"items":items,"encryption_ready":len(s.saaneiKey)==32})
 }
 func (s *Server) createCloudflareConnection(w http.ResponseWriter,r *http.Request){
@@ -93,25 +95,44 @@ func (s *Server) syncCloudflareDNS(w http.ResponseWriter,r *http.Request){
  if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"operator role required"});return}
  var q struct{ConnectionID string `json:"connection_id"`;NodeID string `json:"node_id"`}
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil||q.ConnectionID==""||q.NodeID==""{writeJSON(w,400,map[string]string{"error":"connection_id and node_id are required"});return}
- var zoneID,domain,recordType string;var proxied bool;var cipherText []byte
- if err:=s.db.QueryRowContext(r.Context(),`SELECT zone_id,domain,record_type,proxied,token_ciphertext FROM cloudflare_connections WHERE id=$1`,q.ConnectionID).Scan(&zoneID,&domain,&recordType,&proxied,&cipherText);err!=nil{writeJSON(w,404,map[string]string{"error":"Cloudflare connection not found"});return}
- var ip string
- if err:=s.db.QueryRowContext(r.Context(),`SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'`,q.NodeID).Scan(&ip);err!=nil{writeJSON(w,404,map[string]string{"error":"active node address not found"});return}
- parsed:=net.ParseIP(ip);if parsed==nil||(recordType=="A"&&parsed.To4()==nil)||(recordType=="AAAA"&&parsed.To4()!=nil){writeJSON(w,400,map[string]string{"error":"selected server IP does not match the DNS record type"});return}
- token,err:=s.decryptCloudflareToken(cipherText);if err!=nil{writeJSON(w,503,map[string]string{"error":"could not decrypt Cloudflare token; restore the installation key"});return}
  ctx,cancel:=context.WithTimeout(r.Context(),25*time.Second);defer cancel()
+ if err:=s.syncCloudflareConnection(ctx,q.ConnectionID,q.NodeID,true);err!=nil{writeJSON(w,502,map[string]string{"error":"DNS update failed: "+err.Error()});return}
+ var domain,recordType,ip string
+ _=s.db.QueryRowContext(r.Context(),`SELECT c.domain,c.record_type,host(n.public_address) FROM cloudflare_connections c JOIN nodes n ON n.id=c.node_id WHERE c.id=$1`,q.ConnectionID).Scan(&domain,&recordType,&ip)
+ writeJSON(w,200,map[string]any{"status":"updated","domain":domain,"record_type":recordType,"ip":ip,"node_id":q.NodeID})
+}
+
+func (s *Server) syncCloudflareConnection(ctx context.Context,connectionID,nodeID string,force bool)error{
+ var zoneID,domain,recordType,lastIP string;var proxied bool;var cipherText []byte
+ if err:=s.db.QueryRowContext(ctx,`SELECT zone_id,domain,record_type,proxied,token_ciphertext,COALESCE(last_ip,'') FROM cloudflare_connections WHERE id=$1`,connectionID).Scan(&zoneID,&domain,&recordType,&proxied,&cipherText,&lastIP);err!=nil{return errors.New("Cloudflare connection not found")}
+ var ip string
+ if err:=s.db.QueryRowContext(ctx,`SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'`,nodeID).Scan(&ip);err!=nil{return errors.New("active node address not found")}
+ parsed:=net.ParseIP(ip);if parsed==nil||(recordType=="A"&&parsed.To4()==nil)||(recordType=="AAAA"&&parsed.To4()!=nil){return errors.New("selected server IP does not match the DNS record type")}
+ if !force&&lastIP==ip{return nil}
+ token,err:=s.decryptCloudflareToken(cipherText);if err!=nil{return errors.New("could not decrypt Cloudflare token; restore the installation key")}
  query:=url.Values{};query.Set("name",domain);query.Set("type",recordType)
- raw,err:=cloudflareCall(ctx,token,http.MethodGet,"/zones/"+url.PathEscape(zoneID)+"/dns_records?"+query.Encode(),nil);if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read DNS records: "+err.Error()});return}
+ raw,err:=cloudflareCall(ctx,token,http.MethodGet,"/zones/"+url.PathEscape(zoneID)+"/dns_records?"+query.Encode(),nil);if err!=nil{return fmt.Errorf("could not read DNS records: %w",err)}
  var records []struct{ID string `json:"id"`;Name string `json:"name"`;Type string `json:"type"`;Content string `json:"content"`;Proxied bool `json:"proxied"`}
- if err=json.Unmarshal(raw,&records);err!=nil{writeJSON(w,502,map[string]string{"error":"invalid DNS record response"});return}
+ if err=json.Unmarshal(raw,&records);err!=nil{return errors.New("invalid DNS record response")}
  payload:=map[string]any{"type":recordType,"name":domain,"content":ip,"ttl":1,"proxied":proxied}
  method,path:=http.MethodPost,"/zones/"+url.PathEscape(zoneID)+"/dns_records"
  if len(records)>0{method=http.MethodPatch;path+="/"+url.PathEscape(records[0].ID)}
- if _,err=cloudflareCall(ctx,token,method,path,payload);err!=nil{writeJSON(w,502,map[string]string{"error":"DNS update failed: "+err.Error()});return}
- _,_=s.db.ExecContext(r.Context(),`UPDATE cloudflare_connections SET updated_at=now() WHERE id=$1`,q.ConnectionID)
- _,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','cloudflare.dns_synced',$1,jsonb_build_object('domain',$2,'record_type',$3,'ip',$4))`,q.NodeID,domain,recordType,ip)
- writeJSON(w,200,map[string]any{"status":"updated","domain":domain,"record_type":recordType,"ip":ip,"node_id":q.NodeID})
+ if _,err=cloudflareCall(ctx,token,method,path,payload);err!=nil{return fmt.Errorf("DNS update failed: %w",err)}
+ if _,err=s.db.ExecContext(ctx,`UPDATE cloudflare_connections SET node_id=$2,last_ip=$3,updated_at=now() WHERE id=$1`,connectionID,nodeID,ip);err!=nil{return err}
+ _,_=s.db.ExecContext(ctx,`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','cloudflare.dns_synced',$1,jsonb_build_object('domain',$2,'record_type',$3,'ip',$4))`,nodeID,domain,recordType,ip)
+ return nil
 }
+
+func (s *Server) syncCloudflareForNode(ctx context.Context,nodeID string){
+ rows,err:=s.db.QueryContext(ctx,`SELECT id::text FROM cloudflare_connections WHERE node_id=$1`,nodeID);if err!=nil{return};defer rows.Close()
+ ids:=make([]string,0);for rows.Next(){var id string;if rows.Scan(&id)==nil{ids=append(ids,id)}}
+ for _,id:=range ids{
+  syncCtx,cancel:=context.WithTimeout(ctx,25*time.Second)
+  if err:=s.syncCloudflareConnection(syncCtx,id,nodeID,false);err!=nil{_,_=s.db.ExecContext(ctx,`INSERT INTO events(severity,event_type,node_id,payload) VALUES('warning','cloudflare.dns_sync_failed',$1,jsonb_build_object('connection_id',$2,'error',$3))`,nodeID,id,err.Error())}
+  cancel()
+ }
+}
+
 func (s *Server) deleteCloudflareConnection(w http.ResponseWriter,r *http.Request){
  if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  res,err:=s.db.ExecContext(r.Context(),`DELETE FROM cloudflare_connections WHERE id=$1`,r.PathValue("id"));if err!=nil{writeJSON(w,500,map[string]string{"error":"could not delete Cloudflare connection"});return}

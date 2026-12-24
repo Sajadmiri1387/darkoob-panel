@@ -273,7 +273,52 @@ CREATE TABLE IF NOT EXISTS cloudflare_connections (
  record_type TEXT NOT NULL CHECK(record_type IN ('A','AAAA')),
  proxied BOOLEAN NOT NULL DEFAULT false,
  token_ciphertext BYTEA NOT NULL,
+ node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL,
+ last_ip TEXT NOT NULL DEFAULT '',
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  UNIQUE(zone_id,domain,record_type)
 );
+
+-- Partner product allowances: 0 means unlimited; used_gb is provisioned quota, not live traffic.
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS quota_gb NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK(quota_gb>=0);
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS used_gb NUMERIC(18,3) NOT NULL DEFAULT 0 CHECK(used_gb>=0);
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS user_quota INTEGER NOT NULL DEFAULT 0 CHECK(user_quota>=0);
+ALTER TABLE partner_profiles ADD COLUMN IF NOT EXISTS used_users INTEGER NOT NULL DEFAULT 0 CHECK(used_users>=0);
+
+-- One-time customer-facing tunnel sale activation codes.
+CREATE TABLE IF NOT EXISTS tunnel_sale_codes (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ code_hash TEXT NOT NULL UNIQUE,
+ panel_id UUID NOT NULL REFERENCES saanei_panels(id) ON DELETE RESTRICT,
+ inbound_id BIGINT NOT NULL,
+ total_gb NUMERIC(18,3) NOT NULL CHECK(total_gb>0),
+ days INTEGER NOT NULL CHECK(days BETWEEN 1 AND 3650),
+ limit_ip INTEGER NOT NULL DEFAULT 1 CHECK(limit_ip BETWEEN 0 AND 10000),
+ flow TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'issued' CHECK(status IN ('issued','redeeming','redeemed','failed')),
+ customer_name TEXT,
+ client_email TEXT,
+ expires_at TIMESTAMPTZ NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ redeemed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_tunnel_sale_codes_status ON tunnel_sale_codes(status,expires_at,created_at DESC);
+
+ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL;
+ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS last_ip TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS partner_client_allocations (
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ panel_id UUID NOT NULL REFERENCES saanei_panels(id) ON DELETE CASCADE,
+ client_email TEXT NOT NULL,
+ inbound_id BIGINT NOT NULL,
+ allocated_gb NUMERIC(18,3) NOT NULL CHECK(allocated_gb>0),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(panel_id,client_email),
+ UNIQUE(partner_user_id,panel_id,client_email)
+);
+CREATE INDEX IF NOT EXISTS idx_partner_client_allocations_owner ON partner_client_allocations(partner_user_id,created_at DESC);
+
+ALTER TABLE partner_client_allocations ADD COLUMN IF NOT EXISTS customer_name TEXT NOT NULL DEFAULT '';

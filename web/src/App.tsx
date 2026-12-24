@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import PartnersPanel from './PartnersPanel'
 import PartnerPortal from './PartnerPortal'
 import CloudflareManager from './CloudflareManager'
-import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
+import TunnelSales from './TunnelSales'
+import TunnelRedeem from './TunnelRedeem'
+import SaaneiInboundBuilder from './SaaneiInboundBuilder'
+import { Activity, ArrowDownUp, Bell, Cable, ChevronLeft, Cpu, Globe2, LayoutDashboard, Network, Plus, Pencil, Eye, Server, Settings, ShieldCheck, RefreshCw, Trash2, KeyRound, WandSparkles, UserRound, History, BarChart3, Zap, PanelsTopLeft, Wifi } from 'lucide-react'
 
 type PlanState = { tier: 'standard' | 'premium'; license_status: string; installation_id: string; expires_at?: string; features: string[] }
 
@@ -390,8 +393,8 @@ export default function App() {
  const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
- const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['partners','مدیریت همکاران',UserRound],['partner','ورود همکار',UserRound],['saanei','پنل سنایی',PanelsTopLeft],['cloudflare','Cloudflare DNS',Globe2],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','تانل‌ها',Cable],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
- const enLabels=['Dashboard','Users','Partners','Partner portal','Saanei panels','Cloudflare DNS','Network map','Servers','Tunnels','Monitoring','Events','Plans & License','Settings']
+ const faItems=[['overview','داشبورد',LayoutDashboard],['users','کاربران',UserRound],['partners','مدیریت همکاران',UserRound],['partner','ورود همکار',UserRound],['saanei','پنل سنایی',PanelsTopLeft],['inbound-builder','سازنده اینباند',WandSparkles],['cloudflare','کلودفلر و DNS',Globe2],['topology','نقشه شبکه',Network],['servers','سرورها',Server],['tunnels','مدیریت تانل',Cable],['tunnel-sales','فروش تانل',KeyRound],['traffic','مانیتورینگ',Activity],['events','رویدادها',History],['plans','پلن و لایسنس',ShieldCheck],['settings','تنظیمات',Settings]] as const
+ const enLabels=['Dashboard','Users','Partners','Partner portal','Saanei panels','Inbound builder','Cloudflare DNS','Network map','Servers','Tunnel management','Tunnel sales','Monitoring','Events','Plans & License','Settings']
  const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
  function go(id:string){window.location.hash='/'+id;setActive(id);setMobileOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
@@ -401,10 +404,13 @@ export default function App() {
    case 'partner':return <><div className="dk-page-title"><div><span>PARTNER WORKSPACE / ۱۰</span><h2>پنل همکاری</h2><p>ورود و مدیریت منابع اختصاص‌یافته به حساب همکاری</p></div></div><PartnerPortal go={go}/></>
    case 'partners':return <><div className="dk-page-title"><div><span>PARTNER PORTAL / ۰۹</span><h2>مدیریت همکاران</h2><p>ساخت حساب همکاری، تعیین سهمیه و تخصیص سرور، تانل و پنل سنایی</p></div></div><PartnersPanel/></>
    case 'saanei':return <><div className="dk-page-title"><div><span>VPN CONTROL / ۰۲</span><h2>مدیریت پنل سنایی</h2><p>اتصال و مدیریت متمرکز پنل‌های 3X-UI و Saneei</p></div></div><SaaneiManager/></>
+   case 'inbound-builder':return <><div className="dk-page-title"><div><span>INBOUND STUDIO / ۰۳</span><h2>سازنده هوشمند اینباند</h2><p>ساخت خودکار VLESS Reality و آماده‌سازی کلیدهای اتصال</p></div></div><SaaneiInboundBuilder/></>
    case 'cloudflare':return <><div className="dk-page-title"><div><span>DNS AUTOMATION / ۰۳</span><h2>Cloudflare و DNS</h2><p>اتصال امن حساب Cloudflare و همگام‌سازی IP دامنه با سرور مقصد</p></div></div><CloudflareManager/></>
    case 'topology':return <><div className="dk-page-title"><div><span>NETWORK MAP / ۰۱</span><h2>نقشه شبکه</h2><p>نمای مفهومی مسیرهای ورودی و خروجی زیرساخت</p></div><button className="dk-quiet" onClick={()=>go('servers')}>مدیریت گره‌ها <ChevronLeft size={16}/></button></div><NetworkTopology onAdd={()=>go('servers')}/></>
    case 'servers':return <><div className="dk-page-title"><div><span>INFRASTRUCTURE / ۰۲</span><h2>سرورها</h2><p>ثبت گره‌ها، اتصال Agent و مشاهده سلامت منابع</p></div></div><section className="dk-surface"><NodeInventory/></section></>
    case 'tunnels':return <><div className="dk-page-title"><div><span>CONNECTIVITY / ۰۳</span><h2>تانل‌ها</h2><p>مدیریت پیش‌نویس‌ها و پیکربندی ارتباط بین گره‌ها</p></div></div><TunnelManager/></>
+   case 'tunnel-sales':return <><div className="dk-page-title"><div><span>RESELL / ۰۴</span><h2>فروش تانل</h2><p>صدور کد یک‌بارمصرف و فعال‌سازی سرویس مشتری</p></div></div><TunnelSales/></>
+   case 'redeem':return <><div className="dk-page-title"><div><span>ACTIVATE / CUSTOMER</span><h2>فعال‌سازی سرویس</h2><p>کد خرید خود را برای فعال‌سازی وارد کن</p></div></div><TunnelRedeem/></>
    case 'traffic':return <><div className="dk-page-title"><div><span>OBSERVABILITY / ۰۴</span><h2>مرکز مانیتورینگ</h2><p>منابع ثبت‌شده و شاخص‌های قابل‌اندازه‌گیری Agent</p></div></div><LiveStats/><TrafficMonitor/></>
    case 'events':return <><div className="dk-page-title"><div><span>AUDIT TRAIL / ۰۵</span><h2>رویدادهای سیستم</h2><p>ردیابی فعالیت‌های مهم کنترل‌پلین</p></div></div><EventLog/></>
    case 'plans':return <><div className="dk-page-title"><div><span>SUBSCRIPTION / ۰۶</span><h2>پلن و لایسنس</h2><p>مدیریت سطح دسترسی و ارتقای امکانات</p></div></div><PlanSection/><AccountLicenseSection/></>

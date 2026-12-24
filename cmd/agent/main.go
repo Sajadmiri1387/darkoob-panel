@@ -19,9 +19,9 @@ import (
  "time"
 )
 
-const agentVersion = "0.10.0"
+const agentVersion = "0.11.0"
 
-type nodeInfo struct { ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`; CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`; NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"` }
+type nodeInfo struct { ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`; CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`; NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`; PublicAddress string `json:"public_address"` }
 type enrollRequest struct { Token string `json:"token"`; ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"` }
 type enrollResponse struct { NodeToken string `json:"node_token"`; Error string `json:"error"` }
 type agentCommand struct { ID int64 `json:"id"`; Type string `json:"type"`; Payload map[string]any `json:"payload"`; LeaseToken string `json:"lease_token"`; ExpiresAt time.Time `json:"expires_at"` }
@@ -46,14 +46,43 @@ func main() {
   log.Print("Agent enrolled and credential stored securely for future restarts.")
  }
  ticker:=time.NewTicker(20*time.Second);defer ticker.Stop()
+ lastIPCheck:=time.Time{}
  cycle:=func() {
   cpu,memTotal,memUsed,rx,tx:=collectMetrics()
   info.CPUPercent=cpu;info.MemoryTotal=memTotal;info.MemoryUsed=memUsed;info.NetworkRX=rx;info.NetworkTX=tx
+  if time.Since(lastIPCheck)>=5*time.Minute||info.PublicAddress==""{if publicIP,err:=discoverPublicIP(client);err==nil{if publicIP!=info.PublicAddress{log.Printf("public IP changed: %s",publicIP)};info.PublicAddress=publicIP};lastIPCheck=time.Now()}
   if err:=sendHeartbeat(client,apiURL,token,info);err!=nil{log.Printf("heartbeat failed: %v",err);return}
   if err:=pollAndRunOneCommand(client,apiURL,token,info);err!=nil{log.Printf("command poll failed: %v",err)}
  }
  cycle()
  for range ticker.C {cycle()}
+}
+
+
+func normalizePublicIP(raw string)string{
+ ip:=net.ParseIP(strings.TrimSpace(raw))
+ if ip==nil||!ip.IsGlobalUnicast()||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsUnspecified(){return ""}
+ return ip.String()
+}
+
+func discoverPublicIP(client *http.Client)(string,error){
+ endpoints:=[]string{"https://api.ipify.org","https://checkip.amazonaws.com"}
+ var lastErr error
+ for _,endpoint:=range endpoints{
+  ctx,cancel:=context.WithTimeout(context.Background(),4*time.Second)
+  req,err:=http.NewRequestWithContext(ctx,http.MethodGet,endpoint,nil)
+  if err!=nil{cancel();lastErr=err;continue}
+  resp,err:=client.Do(req)
+  if err!=nil{cancel();lastErr=err;continue}
+  body,readErr:=io.ReadAll(io.LimitReader(resp.Body,128));resp.Body.Close();cancel()
+  if readErr!=nil{lastErr=readErr;continue}
+  if resp.StatusCode<200||resp.StatusCode>=300{lastErr=fmt.Errorf("public IP service returned HTTP %d",resp.StatusCode);continue}
+  ip:=normalizePublicIP(string(body))
+  if ip==""{lastErr=fmt.Errorf("public IP service returned a non-public address");continue}
+  return ip,nil
+ }
+ if lastErr==nil{lastErr=fmt.Errorf("public IP discovery failed")}
+ return "",lastErr
 }
 
 func sendHeartbeat(client *http.Client,apiURL,token string,info nodeInfo)error{

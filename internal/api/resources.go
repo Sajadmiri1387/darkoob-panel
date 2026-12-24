@@ -43,6 +43,7 @@ func (s *Server) updateNode(w http.ResponseWriter,r *http.Request) {
  result,e:=s.db.ExecContext(r.Context(),"UPDATE nodes SET name=CASE WHEN $2='' THEN name ELSE $2 END,public_address=CASE WHEN $3 THEN NULLIF($4,'')::inet ELSE public_address END WHERE id=$1 AND status<>'disabled'",id,name,q.PublicAddress!=nil,address)
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not update node"});return};n,_:=result.RowsAffected();if n==0{writeJSON(w,404,map[string]string{"error":"node not found"});return}
  _,_=s.db.ExecContext(r.Context(),"INSERT INTO events(severity,event_type,node_id) VALUES('info','node.updated',$1)",id)
+ if q.PublicAddress!=nil&&address!=""{s.syncCloudflareForNode(r.Context(),id)}
  writeJSON(w,200,map[string]string{"status":"updated"})
 }
 
