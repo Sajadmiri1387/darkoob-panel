@@ -85,3 +85,26 @@ func TestManagedXrayRuntimeVerificationAllowsPanelDefaults(t *testing.T) {
  runtime,err:=json.Marshal(config);if err!=nil{t.Fatal(err)}
  if err=hasManagedXrayInboundPolicy(runtime,"in-443",0xD001);err!=nil{t.Fatalf("runtime defaults should not invalidate the managed mark: %v",err)}
 }
+
+func TestManagedXrayRuntimeVerificationRejectsShadowedInboundRule(t *testing.T) {
+ applied,err:=addManagedXrayInboundPolicy(samplePolicyXrayConfig(),"in-443",0xD001)
+ if err!=nil{t.Fatal(err)}
+ var config map[string]any
+ if err=json.Unmarshal(applied,&config);err!=nil{t.Fatal(err)}
+ routing:=config["routing"].(map[string]any)
+ rules:=routing["rules"].([]any)
+ routing["rules"]=append(rules[1:],rules[0])
+ shadowed,err:=json.Marshal(config);if err!=nil{t.Fatal(err)}
+ if err=hasManagedXrayInboundPolicy(shadowed,"in-443",0xD001);err==nil||!strings.Contains(err.Error(),"shadowed"){t.Fatalf("expected shadowed inbound rule to be rejected, got %v",err)}
+}
+
+func TestManagedXrayRuntimeVerificationRejectsDuplicateOutbound(t *testing.T) {
+ applied,err:=addManagedXrayInboundPolicy(samplePolicyXrayConfig(),"in-443",0xD001)
+ if err!=nil{t.Fatal(err)}
+ var config map[string]any
+ if err=json.Unmarshal(applied,&config);err!=nil{t.Fatal(err)}
+ outbounds:=config["outbounds"].([]any)
+ config["outbounds"]=append(outbounds,outbounds[len(outbounds)-1])
+ duplicated,err:=json.Marshal(config);if err!=nil{t.Fatal(err)}
+ if err=hasManagedXrayInboundPolicy(duplicated,"in-443",0xD001);err==nil||!strings.Contains(err.Error(),"exactly one"){t.Fatalf("expected duplicate outbound to be rejected, got %v",err)}
+}
