@@ -111,6 +111,7 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
    if total==2&&succeeded==2{if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='verifying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not activate verified GRE tunnel"});return}}
   }
  }
+ if strings.HasPrefix(commandType,"wireguard_") { if e:=s.processWireGuardCommandAck(r.Context(),tx,nodeID,commandType,req.Status,payload,req.Result);e!=nil{writeJSON(w,500,map[string]string{"error":"could not process WireGuard command result"});return} }
  if commandType=="gre_route_failover_check" {
   var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(payload,&routeMeta)
   if routeMeta.RouteID!="" {
@@ -171,11 +172,15 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
  if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
  rollback:=map[string]string{}
  degraded:=map[string]bool{}
+ wireguardRollback:=map[string]string{}
+ wireguardDegraded:=map[string]bool{}
  for _,e:=range all{
   var p struct{TunnelID string `json:"tunnel_id"`;Interface string `json:"interface"`}
   _=json.Unmarshal(e.payload,&p);if p.TunnelID==""{continue}
   if e.kind=="gre_apply"||e.kind=="gre_verify"{rollback[p.TunnelID]=p.Interface}
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
+  if e.kind=="wireguard_prepare"||e.kind=="wireguard_apply"||e.kind=="wireguard_verify"{wireguardRollback[p.TunnelID]=p.Interface}
+  if e.kind=="wireguard_rollback"{wireguardDegraded[p.TunnelID]=true}
   if e.kind=="gre_route_failover_check"{
    var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
    if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET failover_state='degraded',primary_reachable=NULL,backup_reachable=NULL,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);err!=nil{return err}}
@@ -192,5 +197,10 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='rolling_back',updated_at=now() WHERE id=$1::uuid AND status IN ('applying','verifying')`,tunnelID);err!=nil{return err}
  }
  for tunnelID:=range degraded{if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='rolling_back'`,tunnelID);err!=nil{return err}}
+ for tunnelID,iface:=range wireguardRollback{
+  res,e:=tx.ExecContext(ctx,`UPDATE tunnels SET status='rolling_back',updated_at=now() WHERE id=$1::uuid AND status IN ('applying','verifying')`,tunnelID);if e!=nil{return e}
+  n,_:=res.RowsAffected();if n>0{if e=queueWireGuardRollback(ctx,tx,tunnelID,iface);e!=nil{return e}}
+ }
+ for tunnelID:=range wireguardDegraded{if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='rolling_back'`,tunnelID);err!=nil{return err}}
  return tx.Commit()
 }
