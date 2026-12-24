@@ -159,7 +159,7 @@ function TunnelManager(){
  {mode==='create'?<form className="tunnel-create-form tunnel-flow-form" onSubmit={create}>
  <label>نام تانل<input value={name} onChange={e=>setName(e.target.value)} placeholder="مثلاً ایران به هلند" required/></label>
  <label>سرور ایران<select value={iranNode} onChange={e=>setIranNode(e.target.value)} required><option value="">انتخاب سرور ایران</option>{nodes.map(n=><option key={n.id} value={n.id}>{n.name} · {n.id}</option>)}</select></label>
- <label>نوع تانل<select value={engine} onChange={e=>{setEngine(e.target.value);setPort(e.target.value==='wireguard'?'51820':e.target.value==='frp'?'7000':e.target.value==='backhaul'?'3080':e.target.value==='tcp-forward'?'8443':'443')}}>{engines.map(([v,l,ready])=><option key={v} value={v} disabled={!ready}>{l}</option>)}</select></label>
+ <div className="engine-picker"><span className="engine-picker-label">نوع تانل</span><div className="engine-choice-grid" role="group" aria-label="انتخاب نوع تانل">{engines.map(([v,l,ready])=><button key={v} type="button" className={engine===v?'selected':''} disabled={!ready} aria-pressed={engine===v} onClick={()=>{setEngine(v);setPort(v==='wireguard'?'51820':v==='frp'?'7000':v==='backhaul'?'3080':v==='tcp-forward'?'8443':'443')}}><b>{l.split(' · ')[0]}</b><small>{ready?'آماده استفاده':'به‌زودی'}</small></button>)}</div></div>
  {engine!=='gre'&&<label>{engine==='tcp-forward'?'پورت ورودی':engine==='wireguard'?'پورت WireGuard':engine==='frp'?'پورت سرور FRP':'پورت ارتباطی'}<input type="number" min={engine==='tcp-forward'?1024:1} max="65535" value={port} onChange={e=>setPort(e.target.value)} required/></label>}
  {engine==='wireguard'&&<><label>آدرس شبکه WireGuard<input value={wgAddress} onChange={e=>setWgAddress(e.target.value)} placeholder="10.77.0.1/24" required/></label><label>Allowed IP سرور خارج<input value={wgAllowed} onChange={e=>setWgAllowed(e.target.value)} placeholder="10.77.0.2/32" required/><small>در این نسخه فقط یک آدرس IPv4 از نوع /32 مجاز است و باید در subnet آدرس ایران باشد.</small></label></>}
  {engine==='frp'&&<label>حالت FRP<select value={frpMode} onChange={e=>setFrpMode(e.target.value)}><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>}
@@ -406,6 +406,7 @@ export default function App() {
  const [language,setLanguage]=useState<'fa'|'en'>(()=>localStorage.getItem('darkoob-language')==='en'?'en':'fa')
  useEffect(()=>{localStorage.setItem('darkoob-language',language)},[language])
  const [active,setActive]=useState(()=>window.location.hash.replace('#/','')||'overview')
+  const [mobileNavOpen,setMobileNavOpen]=useState(false)
  const [productName,setProductName]=useState('پنل دارکوب')
  useEffect(()=>{fetch('/api/v1/settings',{credentials:'include'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.product_name)setProductName(d.product_name)}).catch(()=>{})},[])
  useEffect(()=>{const sync=()=>setActive(window.location.hash.replace('#/','')||'overview');window.addEventListener('hashchange',sync);if(!window.location.hash)window.history.replaceState(null,'','#/overview');return()=>window.removeEventListener('hashchange',sync)},[])
@@ -413,7 +414,7 @@ export default function App() {
  const enLabels=['Dashboard','Users','Partners','Partner portal','Saanei panels','Inbound builder','Cloudflare DNS','Network map','Servers','Tunnel management','Tunnel sales','Monitoring','Events','Plans & License','Settings']
  const items=faItems.map(([id,label,Icon],i)=>[id,language==='fa'?label:enLabels[i],Icon] as const)
  const page=items.find(x=>x[0]===active)||items[0]
- function go(id:string){window.location.hash='/'+id;setActive(id);window.scrollTo({top:0,behavior:'smooth'})}
+ function go(id:string){window.location.hash='/'+id;setActive(id);setMobileNavOpen(false);window.scrollTo({top:0,behavior:'smooth'})}
  function PageContent(){
   switch(active){
    case 'users':return <><div className="dk-page-title"><div><span>ACCESS CONTROL / ۰۸</span><h2>مدیریت کاربران</h2><p>ایجاد حساب، تخصیص نقش و لغو دسترسی‌ها</p></div></div><UsersPanel/></>
@@ -435,14 +436,20 @@ export default function App() {
   }
  }
  return <div className="ops-app" data-theme="dark" dir={language==='fa'?'rtl':'ltr'} lang={language}>
-   <header className="ops-header ref-header"><div className="ref-user"><div className="ref-brand"><img src={import.meta.env.BASE_URL+'branding/darkoob-logo.webp'} alt="لوگوی دارکوب" decoding="async" onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=import.meta.env.BASE_URL+'darkoob-mark.svg'}}/><div><b>{productName}</b><small>Darkoob Panel</small></div></div><div className="header-title"><b>{page[1]}</b><small>{language==='fa'?'مرکز کنترل زیرساخت دارکوب':'Darkoob infrastructure control center'}</small></div><span className="header-server-pill"><i/> {language==='fa'?'نمای کلی سرورها':'Server overview'}</span></div><div className="ref-top-actions"><button className="ops-icon-button" type="button" aria-label="مشاهده رویدادها" title="مشاهده رویدادها" onClick={()=>go('events')}><Bell size={19}/><i/></button><div className="ref-language" role="group" aria-label="Language"><button type="button" className={language==='fa'?'selected':''} aria-pressed={language==='fa'} onClick={()=>setLanguage('fa')}>فارسی</button><button type="button" className={language==='en'?'selected':''} aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button></div></div></header>
+   <header className="ops-header ref-header"><div className="ref-user"><div className="ref-brand ref-brand-header"><img src={import.meta.env.BASE_URL+'branding/darkoob-logo.webp'} alt="لوگوی اصلی دارکوب" decoding="async" onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=import.meta.env.BASE_URL+'darkoob-mark.svg'}}/><div><b>{productName}</b><small>Darkoob Panel</small></div></div><div className="header-title"><b>{page[1]}</b><small>{language==='fa'?'مرکز کنترل زیرساخت دارکوب':'Darkoob infrastructure control center'}</small></div><span className="header-server-pill"><i/> {language==='fa'?'نمای کلی سرورها':'Server overview'}</span></div><div className="ref-top-actions"><button className="ops-mobile-menu" type="button" aria-label="باز کردن منوی اصلی" aria-expanded={mobileNavOpen} onClick={()=>setMobileNavOpen(v=>!v)}><PanelsTopLeft size={20}/></button><button className="ops-icon-button" type="button" aria-label="مشاهده رویدادها" title="مشاهده رویدادها" onClick={()=>go('events')}><Bell size={19}/><i/></button><div className="ref-language" role="group" aria-label="Language"><button type="button" className={language==='fa'?'selected':''} aria-pressed={language==='fa'} onClick={()=>setLanguage('fa')}>فارسی</button><button type="button" className={language==='en'?'selected':''} aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button></div></div></header>
    <div className="ops-body">
     <main className="ops-main">
-     <nav className="dk-button-nav" aria-label={language==='fa'?'بخش‌های پنل':'Panel sections'}>{items.map(([id,label,Icon])=><button key={id} type="button" onClick={()=>go(id)} className={active===id?'active':''} aria-current={active===id?'page':undefined}><Icon size={17}/><span>{label}</span></button>)}</nav>
      {active!=="overview"&&<div className="ops-context"><div><span>دارکوب / فضای کاری اصلی</span><b>{page[1]}</b></div><div className="ops-context-right"><span className="ops-context-live"><i/> همگام‌سازی خودکار</span><span className="ops-context-date">NETWORK CONTROL PLANE</span></div></div>}
      <div className="ops-content" key={active}><PageContent/></div>
      <footer className="ops-footer"><span>© DARKOOB PANEL</span><span>زیرساخت، ارتباطات و پایش در یک محیط عملیاتی</span></footer>
     </main>
+    <aside className={'ops-rail ref-rail '+(mobileNavOpen?'is-open':'')} aria-label={language==='fa'?'منوی اصلی':'Main navigation'}>
+     <div className="rail-brand"><img src={import.meta.env.BASE_URL+'branding/darkoob-logo.webp'} alt="لوگوی دارکوب" onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=import.meta.env.BASE_URL+'darkoob-mark.svg'}}/><div><b>{productName}</b><small>Darkoob Panel</small></div></div>
+     <div className="ops-rail-label">{language==='fa'?'منوی اصلی':'MAIN MENU'}</div>
+     <nav>{items.map(([id,label,Icon])=><button key={id} type="button" onClick={()=>go(id)} className={active===id?'active':''} aria-current={active===id?'page':undefined}><Icon size={18}/><span>{label}</span></button>)}</nav>
+     <div className="ops-rail-bottom"><span>DARKOOB CONTROL</span><span>v1.0</span></div>
+    </aside>
+    {mobileNavOpen&&<button className="ops-scrim" type="button" aria-label="بستن منو" onClick={()=>setMobileNavOpen(false)}/>}
    </div>
   </div>
 }
