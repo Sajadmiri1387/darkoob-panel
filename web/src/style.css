@@ -2054,3 +2054,9 @@ html,body,#root{width:100%;min-width:320px;min-height:100%;margin:0}
  .ref-dashboard .data-hero-node{width:100%!important}
  .ref-dashboard .tunnel-hero-actions{margin-top:auto!important;flex-wrap:wrap!important}
 }
+
+/* Brand lockup is embedded in the SVG asset; keep its Persian product label visible. */
+.ref-brand-header img,.rail-brand img{display:block!important;content:normal!important}
+.ref-brand-header>div,.rail-brand>div{display:block!important;min-width:0!important}
+.ref-brand-header b,.rail-brand b{color:#f4f3ff!important}
+.ref-brand-header small,.rail-brand small{color:#b6a5e9!important}
