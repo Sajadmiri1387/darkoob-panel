@@ -1692,3 +1692,37 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
     animation:none!important;transition:none!important;
   }
 }
+
+
+/* Unified Darkoob workspace: button-first navigation, no sidebar or dropdown menu */
+.ops-app{min-height:100vh;background:var(--app-bg,#0a1220);color:var(--text,#eaf2ff)}
+.ops-body{display:block!important;max-width:none!important}
+.ops-main{width:100%!important;max-width:1600px;margin:0 auto!important;padding:18px clamp(14px,2.4vw,36px) 28px!important}
+.ref-header{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:76px;padding:12px clamp(14px,2.4vw,36px)!important;background:rgba(9,17,29,.94)!important;border-bottom:1px solid var(--line)!important;backdrop-filter:blur(18px)}
+.ref-user{display:flex;align-items:center;gap:24px;min-width:0}
+.ref-brand{display:flex;align-items:center;gap:12px;min-width:190px}
+.ref-brand img{width:150px;height:48px;object-fit:contain}
+.ref-brand>div{display:grid;gap:3px}
+.ref-brand b{font-size:12px;color:#edf5ff}
+.ref-brand small{font-size:8px;color:#8298b4}
+.header-title{display:grid;gap:3px;padding-right:20px;border-right:1px solid var(--line)}
+.header-title b{font-size:13px;color:#f0f6ff}
+.header-title small{font-size:9px;color:#8196b1}
+.ref-top-actions{display:flex;align-items:center;gap:10px}
+.dk-button-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 20px;padding:12px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,rgba(20,35,55,.98),rgba(12,22,37,.98));box-shadow:0 12px 30px rgba(0,0,0,.14)}
+.dk-button-nav button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 13px;border:1px solid rgba(135,174,215,.13);border-radius:10px;background:rgba(255,255,255,.025);color:#9db1ca;font:600 10px Vazirmatn,sans-serif;cursor:pointer;transition:background .18s,border-color .18s,color .18s,transform .18s}
+.dk-button-nav button:hover{transform:translateY(-1px);border-color:rgba(113,190,255,.42);background:rgba(47,104,151,.18);color:#eaf5ff}
+.dk-button-nav button.active{border-color:rgba(112,190,255,.55);background:linear-gradient(135deg,rgba(48,112,164,.36),rgba(39,77,121,.32));color:#dff1ff;box-shadow:inset 0 0 0 1px rgba(120,190,255,.08),0 5px 16px rgba(20,88,145,.13)}
+.dk-button-nav button.active svg{color:#8ed0ff}
+.dk-button-nav button:focus-visible,.ref-top-actions button:focus-visible{outline:2px solid #78c2ff;outline-offset:3px}
+.ops-context{margin-bottom:16px}
+.ops-content{min-width:0}
+.dk-page-title{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:19px 22px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(125deg,rgba(21,39,62,.98),rgba(13,24,40,.98));box-shadow:0 10px 28px rgba(0,0,0,.12)}
+.dk-page-title h2{margin:5px 0;font-size:21px;color:#eff6ff}
+.dk-page-title p{margin:0;color:#91a7c1;font-size:10px;line-height:1.9}
+.dk-page-title>div>span{font-size:8px;letter-spacing:1.1px;color:#7ebeff}
+.dk-surface,.panel,.topology-panel,.traffic-panel,.plans,.account-panel,.feature-placeholder,.page-note{border-color:var(--line)!important;border-radius:15px!important;background:linear-gradient(145deg,rgba(19,33,52,.97),rgba(12,22,37,.97))!important;box-shadow:0 10px 28px rgba(0,0,0,.12)}
+button:not(.dk-button-nav button){font-family:Vazirmatn,sans-serif}
+@media(max-width:900px){.ref-user{gap:12px}.ref-brand{min-width:0}.ref-brand img{width:120px}.header-server-pill{display:none}.dk-button-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.dk-button-nav button{width:100%;padding:9px 6px;font-size:9px}}
+@media(max-width:560px){.ref-header{align-items:flex-start;min-height:0;padding:10px 12px!important}.ref-user{align-items:flex-start;flex-direction:column;gap:7px}.ref-brand img{width:108px;height:34px}.ref-brand>div{display:none}.header-title{padding:0;border:0}.header-title b{font-size:11px}.header-title small{font-size:8px}.ref-top-actions{gap:5px}.ref-language button{padding:6px 8px!important}.ops-main{padding:12px 10px 22px!important}.dk-button-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}.dk-button-nav button{min-height:42px;font-size:9px}.dk-page-title{padding:14px;align-items:flex-start}.dk-page-title h2{font-size:17px}.ops-footer{flex-wrap:wrap;gap:6px}}
+@media(prefers-reduced-motion:reduce){.dk-button-nav button{transition:none}}
