@@ -12,6 +12,12 @@ if [[ "$NODE_NAME" == *$'\n'* || "$NODE_NAME" == *$'\r'* ]]; then echo "NODE_NAM
 if [[ "$(id -u)" -ne 0 ]]; then echo "Run this installer as root (sudo)." >&2; exit 1; fi
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v sha256sum >/dev/null || { echo "sha256sum is required" >&2; exit 1; }
+if ! command -v ip >/dev/null 2>&1 || ! command -v ping >/dev/null 2>&1; then
+  command -v apt-get >/dev/null 2>&1 || { echo "iproute2 and iputils-ping are required" >&2; exit 1; }
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y iproute2 iputils-ping
+fi
 
 arch="$(uname -m)"
 case "$arch" in x86_64|amd64) asset="darkoob-agent-linux-amd64";; aarch64|arm64) asset="darkoob-agent-linux-arm64";; *) echo "Unsupported CPU architecture: $arch" >&2; exit 1;; esac
