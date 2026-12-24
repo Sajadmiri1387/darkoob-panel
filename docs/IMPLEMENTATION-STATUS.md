@@ -7,6 +7,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Dark Persian RTL dashboard with authenticated owner/admin/operator/viewer roles.
 - PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
 - Product display-name setting and signed feature entitlements.
+- Partner/reseller foundation: dedicated partner role and login, partner profiles with enable/disable, password reset, credit balance and node/tunnel quotas; explicit per-partner grants for nodes, tunnels and Saanei panels; partner tunnel creation/pairing/edit/removal and GRE route operations are restricted to assigned nodes and owned tunnels; partner metrics are scoped to assigned nodes.
 - Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), connection checks, current CSRF-aware session login, and live inbound/client-list visibility across independent panels.
 - Owner-only user administration, session revocation, node disable and credential revocation.
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
@@ -34,7 +35,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 
 ## Not yet implemented
 
-- Saanei write operations: create/edit/delete inbounds, create/edit/disable/renew/delete clients, subscription-link management, and cross-panel usage aggregation. The current Saanei integration is connection management and read-only inbound/client visibility only.
+- Saanei write operations: create/edit/delete inbounds, create/edit/disable/renew/delete clients, subscription-link management, and cross-panel usage aggregation. Partners currently have read-only access to the Saanei panels explicitly assigned by the owner. The current Saanei integration is connection management and read-only inbound/client visibility only.
 - FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
 - TCP Forward firewall automation, port ranges, UDP forwarding, original client-IP preservation, and automated health checks for the destination application.
 - GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
@@ -42,7 +43,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Windows/macOS Agents and installers.
 - Latency, jitter, packet-loss, MTU and throughput diagnostics beyond bounded ICMP reachability checks.
 - Automatic panel-side reconciliation of a WireGuard tunnel whose startup recovery fails; the Agent currently logs a recovery warning and needs operator inspection.
-- Full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
+- Partner customer/client billing ledger, partner-specific price lists and commission accounting, self-service partner password recovery, full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
 - Production license issuer, renewal/revocation service, offline grace policy, and customer portal.
 
 ## Operational release gates
