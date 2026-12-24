@@ -445,7 +445,7 @@ export default function App() {
      <footer className="ops-footer"><span>© DARKOOB PANEL</span><span>زیرساخت، ارتباطات و پایش در یک محیط عملیاتی</span></footer>
     </main>
     <aside className={'ops-rail ref-rail '+(mobileNavOpen?'is-open':'')} aria-label={language==='fa'?'منوی اصلی':'Main navigation'}>
-     <div className="rail-brand"><img src={import.meta.env.BASE_URL+'branding/darkoob-original-logo.svg'} alt="لوگوی رسمی دارکوب" decoding="async"/><div><b>{productName}</b><small>Darkoob Panel</small></div></div>
+     <div className="rail-brand"><img src={import.meta.env.BASE_URL+'branding/darkoob-raven-mark.svg'} alt="نشان اصلی کلاغ دارکوب" decoding="async"/><div><b>{productName}</b><small>Darkoob Panel</small></div></div>
      <div className="ops-rail-label">{language==='fa'?'منوی اصلی':'MAIN MENU'}</div>
      <nav>{items.map(([id,label,Icon])=><button key={id} type="button" onClick={()=>go(id)} className={active===id?'active':''} aria-current={active===id?'page':undefined}><Icon size={18}/><span>{label}</span></button>)}</nav>
      <div className="ops-rail-bottom"><span>DARKOOB CONTROL · v1.0</span><div className="ref-language dk-rail-language" role="group" aria-label={language==='fa'?'انتخاب زبان':'Language selector'}><button type="button" className={language==='fa'?'selected':''} aria-pressed={language==='fa'} onClick={()=>setLanguage('fa')}>فارسی</button><button type="button" className={language==='en'?'selected':''} aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button></div></div>
