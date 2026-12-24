@@ -3,7 +3,6 @@ package main
 import (
  "fmt"
  "net"
- "os/exec"
  "strconv"
  "strings"
 )
@@ -23,8 +22,7 @@ func validateInboundPolicyPath(path inboundPolicyPath) error {
 }
 
 func inboundPolicyPathReachable(path inboundPolicyPath) bool {
- if runIP("link","show","dev",path.Interface)!=nil { return false }
- return exec.Command("ping","-c","1","-W","2","-I",path.Interface,path.PeerIP).Run()==nil
+ return probeGREPeer(path.Interface,path.PeerIP)
 }
 
 func chooseInboundPolicyPath(primary inboundPolicyPath,backups []inboundPolicyPath,probe func(inboundPolicyPath)bool)(inboundPolicyPath,string,bool,bool) {
