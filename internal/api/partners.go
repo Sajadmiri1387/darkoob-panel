@@ -131,3 +131,13 @@ func (s *Server) authorizedTunnelManager(r *http.Request) (authUser,bool) {
  if s.authorizedOperator(r){return authUser{},true}
  u,ok:=s.partnerSession(r);return u,ok
 }
+
+func (s *Server) getPartnerResources(w http.ResponseWriter,r *http.Request) {
+ if !s.authorizedAdmin(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ id:=r.PathValue("id")
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT resource_type,resource_id FROM partner_resource_access WHERE partner_user_id=$1 ORDER BY resource_type,resource_id`,id)
+ if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load partner assignments"});return};defer rows.Close()
+ result:=map[string][]string{"nodes":{},"tunnels":{},"saanei_panels":{}}
+ for rows.Next(){var kind,resource string;if err=rows.Scan(&kind,&resource);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read partner assignments"});return};key:=map[string]string{"node":"nodes","tunnel":"tunnels","saanei_panel":"saanei_panels"}[kind];if key!=""{result[key]=append(result[key],resource)}}
+ writeJSON(w,200,result)
+}
