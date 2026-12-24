@@ -12,11 +12,11 @@ if [[ "$NODE_NAME" == *$'\n'* || "$NODE_NAME" == *$'\r'* ]]; then echo "NODE_NAM
 if [[ "$(id -u)" -ne 0 ]]; then echo "Run this installer as root (sudo)." >&2; exit 1; fi
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 command -v sha256sum >/dev/null || { echo "sha256sum is required" >&2; exit 1; }
-if ! command -v ip >/dev/null 2>&1 || ! command -v ping >/dev/null 2>&1; then
+if ! command -v ip >/dev/null 2>&1 || ! command -v ping >/dev/null 2>&1 || ! command -v wg >/dev/null 2>&1; then
   command -v apt-get >/dev/null 2>&1 || { echo "iproute2 and iputils-ping are required" >&2; exit 1; }
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y iproute2 iputils-ping
+  apt-get install -y iproute2 iputils-ping wireguard-tools
 fi
 
 arch="$(uname -m)"
@@ -30,7 +30,7 @@ if [[ ! "$effective_url" =~ /releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)/ ]]; th
   exit 1
 fi
 release_tag="${BASH_REMATCH[1]}"
-minimum_tag="v0.8.0"
+minimum_tag="v0.9.0"
 if [[ "$(printf '%s\\n' "$minimum_tag" "$release_tag" | sort -V | head -n1)" != "$minimum_tag" ]]; then
   echo "Agent release $release_tag is too old; Darkoob requires $minimum_tag or newer." >&2
   exit 1
