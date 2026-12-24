@@ -1499,3 +1499,19 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 
 .partner-customer-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .partner-customer-actions button{font-size:10px;padding:7px 10px}
+
+/* Partner customer provisioning */
+.partner-provisioning{display:grid;gap:14px;margin-top:18px}
+.partner-provisioning-note{display:flex;align-items:center;gap:9px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--muted);font-size:11px}
+.partner-provisioning-note svg{color:var(--accent);flex-shrink:0}
+.partner-provisioning-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.partner-provisioning-form label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+.partner-provisioning-form input,.partner-provisioning-form select{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--text);font:inherit}
+.partner-provisioning-form button{grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:8px}
+.partner-provisioning-summary{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:9px 18px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);font-size:11px;color:var(--muted)}
+.partner-provisioning-summary b{color:var(--text)}
+.partner-issued-config{display:grid;gap:10px;padding:14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface-2)}
+.partner-issued-config h4{margin:0 0 4px}
+.partner-issued-config pre{max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font-size:11px;direction:ltr;text-align:left}
+.partner-issued-config button{justify-self:start;display:flex;align-items:center;gap:7px}
+@media(max-width:620px){.partner-provisioning-form{grid-template-columns:1fr}.partner-provisioning-summary{display:grid;grid-template-columns:1fr 1fr}.partner-provisioning-form button{width:100%;justify-content:center}}
