@@ -2,10 +2,10 @@
 
 A modular, self-hosted control plane for managing Linux tunnel nodes.
 
-## Foundation status
-The API persists nodes in PostgreSQL. Agents can enroll using a single-use token that expires after 15 minutes, then use an individual per-node bearer credential for heartbeats. Token hashes, not plaintext tokens, are stored in the database.
+## Implementation status
+The API persists panel state in PostgreSQL. Agents enroll using a single-use token that expires after 15 minutes, then use an individual per-node bearer credential for heartbeats. Token hashes, not plaintext tokens, are stored in the database.
 
-Current implementation includes owner login, node inventory, single-use enrollment, per-node credentials, Linux CPU/RAM/network-counter telemetry, live dashboard summaries, signed-license verification, and draft tunnel records. Agent credentials are bearer tokens rather than mTLS certificates. Tunnel engines, live latency/loss probes, port-forward lifecycle, automated routing/failover, and a production license issuer remain unfinished. Do not expose it publicly without HTTPS, production secret handling, backups, and a security review.
+Implemented foundations include owner/admin login, node inventory, enrollment, per-node credentials, Linux CPU/RAM/network telemetry, dashboard summaries, signed-license verification, GRE tunnel pairing and interface provisioning, explicit destination routes, and ordered GRE failover with up to five backup tunnels. GRE route health checks and failover are Agent-driven. WireGuard, FRP, Backhaul, and TCP Forward are represented in the tunnel model/UI but their full end-to-end Agent deployment adapters are not yet implemented. Agent credentials are bearer tokens rather than mTLS certificates, and a production license issuer is not included. Use HTTPS, protect secrets, maintain database backups, and perform a security review before public production use.
 
 ## Components
 - Go control-plane API
@@ -60,7 +60,7 @@ See [docs/AGENT-ENROLLMENT.md](docs/AGENT-ENROLLMENT.md) for the enrollment flow
 
 ## Linux Agent releases and installation
 
-Push a version tag such as `v0.5.0` to build Linux amd64 and arm64 Agent binaries and publish SHA-256 checksums in GitHub Releases. The installer verifies the downloaded checksum, creates a restricted system user, installs a systemd service, and stores the per-node credential under `/var/lib/darkoob-agent`.
+Publish the Agent workflow with tag `v0.8.0` or newer to build Linux amd64 and arm64 Agent binaries and publish SHA-256 checksums in GitHub Releases. Multi-backup GRE failover requires Agent v0.8.0 or newer; the installer and updater reject older releases. The installer verifies the downloaded checksum, creates a restricted system user, installs a systemd service, and stores the per-node credential under `/var/lib/darkoob-agent`.
 
 Create a node in the dashboard and generate its one-time enrollment token. On the target Linux server, run the installer with these environment variables (replace the values; never paste a real token into public logs):
 
@@ -69,3 +69,15 @@ sudo env CONTROL_PLANE_URL="https://panel.example.com" NODE_ID="edge-ir-01" NODE
 ```
 
 The installer currently requires systemd, curl, and sha256sum. The API endpoint must be reachable over HTTPS. The enrollment token is consumed once; the Agent saves its node credential with restrictive permissions for subsequent service restarts.
+
+
+## Updating an installed panel
+
+On a server where the central panel was installed with `scripts/install-panel.sh`, update the application from the `main` branch with:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sajadmiri1387/darkoob-panel/main/scripts/update-panel.sh -o update-panel.sh
+sudo bash update-panel.sh
+```
+
+The updater checks for local source edits, runs Go tests and vet, rebuilds the API and dashboard, restarts the service, and verifies `/healthz`. If the health check fails after deployment, it restores the previous executable and dashboard files. It does not modify the panel environment file or PostgreSQL data. Review the script before running it on a production server and take a database backup first.
