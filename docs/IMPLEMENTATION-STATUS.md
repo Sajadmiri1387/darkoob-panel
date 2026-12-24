@@ -7,7 +7,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 - Dark Persian RTL dashboard with authenticated owner/admin/operator/viewer roles.
 - PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
 - Product display-name setting and signed feature entitlements.
-- Partner/reseller foundation: dedicated partner role and login, partner profiles with enable/disable, password reset, credit balance and node/tunnel quotas; explicit per-partner grants for nodes, tunnels and Saanei panels; partner tunnel creation/pairing/edit/removal and GRE route operations are restricted to assigned nodes and owned tunnels; partner metrics are scoped to assigned nodes.
+- Partner/reseller workspace: dedicated partner role and login, account enable/disable and password reset, node/tunnel quotas, explicit resource grants, partner-owned tunnel operations, and metrics scoped to assigned nodes. Billing includes partner-specific price lists, customer records, transactional sales, wallet debits, commission accrual, wallet adjustments, immutable sale snapshots, per-customer reports, and a timestamped ledger for every wallet/sale change.
 - Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), CSRF-aware session login, connection checks, inbound create/edit/enable/disable/delete, client create/edit/enable/disable/renew/delete, per-client traffic view/reset, and subscription-link retrieval. Inbound advanced settings are edited through a validated JSON editor; protocol-specific TLS/REALITY configuration still requires correct panel-specific values.
 - Owner-only user administration, session revocation, node disable and credential revocation.
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
@@ -43,7 +43,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 - Windows/macOS Agents and installers.
 - Latency, jitter, packet-loss, MTU and throughput diagnostics beyond bounded ICMP reachability checks.
 - Automatic panel-side reconciliation of a WireGuard tunnel whose startup recovery fails; the Agent currently logs a recovery warning and needs operator inspection.
-- Partner customer/client billing ledger, partner-specific price lists and commission accounting, full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
+- Partner customer subscription lifecycle, recurring billing automation, commission payout/withdrawal workflow, full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
 - Production license issuer, renewal/revocation service, offline grace policy, and customer portal.
 
 ## Operational release gates
