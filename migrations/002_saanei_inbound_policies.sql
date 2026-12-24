@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS saanei_inbound_policies (
  agent_status TEXT NOT NULL DEFAULT 'not_applied',
  last_error TEXT NOT NULL DEFAULT '',
  health_state TEXT NOT NULL DEFAULT 'unknown',
+ primary_recovery_count INTEGER NOT NULL DEFAULT 0 CHECK(primary_recovery_count BETWEEN 0 AND 3),
  last_active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL,
  last_health_check_at TIMESTAMPTZ,
  next_health_check_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS saanei_inbound_policies (
  CHECK((mode='direct' AND primary_tunnel_id IS NULL AND fwmark IS NULL AND backup_tunnel_ids='[]'::jsonb) OR (mode='gre' AND primary_tunnel_id IS NOT NULL AND fwmark IS NOT NULL))
 );
 ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS health_state TEXT NOT NULL DEFAULT 'unknown';
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS primary_recovery_count INTEGER NOT NULL DEFAULT 0 CHECK(primary_recovery_count BETWEEN 0 AND 3);
 ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
 ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_health_check_at TIMESTAMPTZ;
 ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS next_health_check_at TIMESTAMPTZ NOT NULL DEFAULT now();
