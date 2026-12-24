@@ -87,7 +87,8 @@ func (s *Server) health(w http.ResponseWriter,r *http.Request) {
 }
 func (s *Server) listNodes(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at,COALESCE(host(public_address),''),COALESCE(agent_version,'') FROM nodes WHERE status<>'disabled' ORDER BY name`)
+ partnerID:=any(nil);if u,ok:=s.partnerSession(r);ok{partnerID=u.ID}
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id,name,COALESCE(os,''),COALESCE(architecture,''),CASE WHEN status='online' AND last_seen_at<now()-interval '90 seconds' THEN 'offline' ELSE status END,last_seen_at,COALESCE(host(public_address),''),COALESCE(agent_version,'') FROM nodes WHERE status<>'disabled' AND ($1::text IS NULL OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1::uuid AND a.resource_type='node' AND a.resource_id=nodes.id)) ORDER BY name`,partnerID)
  if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not load nodes"});return}; defer rows.Close()
  items:=make([]Node,0)
  for rows.Next(){var n Node;var seen sql.NullTime;if err:=rows.Scan(&n.ID,&n.Name,&n.OS,&n.Arch,&n.Status,&seen,&n.PublicAddress,&n.AgentVersion);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read nodes"});return};if seen.Valid{n.LastSeenAt=seen.Time};items=append(items,n)}
