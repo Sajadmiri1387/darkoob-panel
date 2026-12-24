@@ -12,7 +12,7 @@ The Linux Agent now supports a restricted GRE lifecycle:
 6. Only when both probes succeed does the panel mark the tunnel `active`.
 7. If either apply or verification fails, the panel queues `gre_rollback` on both endpoints. Successful cleanup ends in `failed`; an unsuccessful cleanup is marked `degraded`.
 
-The Agent accepts only these enumerated command types; it never executes shell text or arbitrary scripts. GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and the Agent service capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`. The updated installer grants only those capabilities to the dedicated Agent service account.
+The Agent accepts only these enumerated command types; it never executes shell text or arbitrary scripts. GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and the Agent service capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`. The updated installer grants only those capabilities to the dedicated Agent service account. After publishing the Agent release from **Actions → Release Agent → Run workflow** with tag `v0.6.1`, update existing nodes with `sudo bash scripts/update-agent.sh` (or download and run the script from the repository). This updates the binary and service capabilities without re-enrolling the node or changing its stored credential.
 
 **Network prerequisite:** allow IP protocol 47 (GRE) between the two public IPv4 addresses in both server firewalls and provider/security-group firewalls. Also allow ICMP echo requests/replies through the GRE interface for the initial peer verification. GRE does not use a TCP or UDP port. The configured tunnel addresses are point-to-point; this first adapter does not change the default route or install arbitrary routes.
 
