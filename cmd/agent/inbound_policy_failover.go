@@ -88,6 +88,9 @@ func checkInboundPolicyRouteFailover(payload map[string]any)(map[string]any,erro
  }
  if recoveryCount<0||recoveryCount>=inboundPolicyPrimaryRecoveryChecks { recoveryCount=0 }
  selected,state,primaryOK,backupOK,nextRecoveryCount:=chooseInboundPolicyPathWithHysteresis(primary,backups,activeID,recoveryCount,inboundPolicyPathReachable)
+ localActiveID:=activeID;if state!="all_down"{localActiveID=selected.TunnelID}
+ localState:=inboundPolicyLocalState{Mark:mark,Primary:primary,Backups:backups,ActiveTunnelID:localActiveID,PrimaryRecoveryCount:nextRecoveryCount}
+ if err=saveInboundPolicyLocalState(localState);err!=nil{return nil,fmt.Errorf("persist fail-closed route state before path change: %w",err)}
  if state=="all_down" {
   if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return nil,fmt.Errorf("all GRE paths are unreachable and fail-closed route could not be installed: %w",err)}
   if !ruleExists { if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err} }
