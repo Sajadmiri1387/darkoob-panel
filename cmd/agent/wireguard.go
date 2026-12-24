@@ -142,8 +142,9 @@ func verifyWireGuard(p map[string]any) error {
 	peerIP, _, _ := net.ParseCIDR(peerAddress)
 	ping, err := exec.LookPath("ping")
 	if err != nil { return fmt.Errorf("iputils-ping is not installed") }
-	out, err := exec.Command(ping, "-4", "-c", "3", "-W", "2", "-I", iface, peerIP.String()).CombinedOutput()
-	if err != nil { return fmt.Errorf("WireGuard peer verification failed: %s", strings.TrimSpace(string(out))) }
+	// Generate traffic to initiate a handshake. ICMP may be filtered by the peer firewall;
+	// a fresh WireGuard handshake is the authoritative transport check.
+	_, _ = exec.Command(ping, "-4", "-c", "2", "-W", "2", "-I", iface, peerIP.String()).CombinedOutput()
 	latest, err := exec.Command(wg, "show", iface, "latest-handshakes").CombinedOutput()
 	if err != nil { return fmt.Errorf("could not inspect WireGuard handshake: %s", strings.TrimSpace(string(latest))) }
 	found := false
