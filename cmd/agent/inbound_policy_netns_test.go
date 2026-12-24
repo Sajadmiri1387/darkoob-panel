@@ -60,10 +60,11 @@ func TestInboundPolicyNetworkNamespace(t *testing.T) {
 
 func TestInboundPolicyNetworkNamespaceHelper(t *testing.T) {
  if os.Getenv(inboundPolicyNetNSHelperEnv)!="1"{return}
+ t.Setenv("DARKOOB_AGENT_STATE_DIR",t.TempDir())
  primary:=inboundPolicyPath{TunnelID:"primary",Interface:"dkgre00000001",PeerIP:"10.201.1.2"}
  backup:=inboundPolicyPath{TunnelID:"backup",Interface:"dkgre00000002",PeerIP:"10.201.2.2"}
- primaryRoute:=map[string]any{"interface":primary.Interface,"peer_ip":primary.PeerIP,"fwmark":float64(0xD001)}
- secondRoute:=map[string]any{"interface":primary.Interface,"peer_ip":primary.PeerIP,"fwmark":float64(0xD002)}
+ primaryRoute:=map[string]any{"tunnel_id":primary.TunnelID,"interface":primary.Interface,"peer_ip":primary.PeerIP,"fwmark":float64(0xD001)}
+ secondRoute:=map[string]any{"tunnel_id":"second-policy","interface":primary.Interface,"peer_ip":primary.PeerIP,"fwmark":float64(0xD002)}
  if err:=applyInboundPolicyRoute(primaryRoute);err!=nil{t.Fatal(err)}
  if err:=applyInboundPolicyRoute(secondRoute);err!=nil{t.Fatal(err)}
  if !probeGREPeer(primary.Interface,primary.PeerIP)||!probeGREPeer(backup.Interface,backup.PeerIP){t.Fatal("both GRE test peers must initially respond")}
