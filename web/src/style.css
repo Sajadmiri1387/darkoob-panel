@@ -1440,3 +1440,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .partner-resource-list article small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
 .partner-resource-list article span{margin-inline-start:auto;color:var(--muted);font-size:10px}
 @media(max-width:700px){.partner-login-form{grid-template-columns:1fr}.partner-portal-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.saanei-client-create{display:grid;grid-template-columns:2fr 1.2fr 1fr 1fr auto;gap:7px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.saanei-client-create input{min-width:0;width:100%;height:36px;padding:7px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface-2);color:var(--text);font-size:10px}
+.saanei-client-create button{min-height:36px;padding:0 12px;font-size:10px}
+.saanei-client-manage{display:grid;gap:6px;margin-top:10px}
+.saanei-client-manage>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.018)}
+.saanei-client-manage b{font-size:10px}
+.saanei-client-manage span{color:var(--muted);font-size:9px}
+.saanei-client-manage>div>div{display:flex;gap:6px;margin-inline-start:auto}
+.saanei-client-manage button{font-size:9px;padding:5px 8px}
+@media(max-width:900px){.saanei-client-create{grid-template-columns:repeat(2,minmax(0,1fr))}.saanei-client-create button{grid-column:1/-1}}
+@media(max-width:520px){.saanei-client-create{grid-template-columns:1fr}}
