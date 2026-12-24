@@ -111,6 +111,23 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
    if total==2&&succeeded==2{if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='verifying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not activate verified GRE tunnel"});return}}
   }
  }
+ if commandType=="tcp_forward_apply" {
+  var meta struct{TunnelID string `json:"tunnel_id"`}
+  _=json.Unmarshal(payload,&meta)
+  if meta.TunnelID!="" {
+   next:="failed";if req.Status=="succeeded"{next="active"}
+   if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status=$2,updated_at=now() WHERE id=$1::uuid AND status='applying'`,meta.TunnelID,next);e!=nil{writeJSON(w,500,map[string]string{"error":"could not update TCP Forward deployment state"});return}
+  }
+ }
+ if commandType=="tcp_forward_rollback" {
+  var meta struct{TunnelID string `json:"tunnel_id"`}
+  _=json.Unmarshal(payload,&meta)
+  if meta.TunnelID!="" {
+   if req.Status=="succeeded" {
+    if _,e:=tx.ExecContext(r.Context(),`DELETE FROM tunnels WHERE id=$1::uuid AND status='removing'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not finalize TCP Forward removal"});return}
+   } else if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='removing'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not record TCP Forward removal failure"});return}
+  }
+ }
  if strings.HasPrefix(commandType,"wireguard_") { if e:=s.processWireGuardCommandAck(r.Context(),tx,nodeID,commandType,req.Status,payload,req.Result);e!=nil{writeJSON(w,500,map[string]string{"error":"could not process WireGuard command result"});return} }
  if commandType=="gre_route_failover_check" {
   var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(payload,&routeMeta)
@@ -181,6 +198,8 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
   if e.kind=="wireguard_prepare"||e.kind=="wireguard_apply"||e.kind=="wireguard_verify"{wireguardRollback[p.TunnelID]=p.Interface}
   if e.kind=="wireguard_rollback"{wireguardDegraded[p.TunnelID]=true}
+  if e.kind=="tcp_forward_apply" {if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='failed',updated_at=now() WHERE id=$1::uuid AND status='applying'`,p.TunnelID);err!=nil{return err}}
+  if e.kind=="tcp_forward_rollback" {if _,err=tx.ExecContext(ctx,`UPDATE tunnels SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='removing'`,p.TunnelID);err!=nil{return err}}
   if e.kind=="gre_route_failover_check"{
    var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
    if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET failover_state='degraded',primary_reachable=NULL,backup_reachable=NULL,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);err!=nil{return err}}
