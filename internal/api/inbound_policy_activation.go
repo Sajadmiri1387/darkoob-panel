@@ -85,11 +85,11 @@ func (s *Server) applyXrayForInboundPolicy(ctx context.Context,policyID,panelID,
  client,csrf,err:=saaneiAuthenticatedClient(ctx,base,username,secret,authMode);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,"",false)}
  template,err:=saaneiXrayTemplateRequest(ctx,client,base,csrf);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,"",false)}
  if !containsTag(template.InboundTags,inboundTag){return s.failInboundPolicyXray(ctx,policyID,errors.New("inbound tag is not listed by the Saanei Xray template API"),nil,"",false)}
- updated,err:=addManagedXrayInboundPolicy([]byte(template.Setting),inboundTag,mark);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,false)}
+ updated,err:=addManagedXrayInboundPolicy([]byte(template.Setting),inboundTag,mark);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,"",false)}
  saved:=false
  if err=saaneiSaveXrayTemplate(ctx,client,base,csrf,string(updated),template.OutboundTestURL);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,true)}
  saved=true
- if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),saved)}
+ if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,saved)}
  runtime,err:=saaneiRunningXrayConfig(ctx,client,base,csrf);if err==nil{err=hasManagedXrayInboundPolicy(runtime,inboundTag,mark)}
  if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),saved)}
  _,err=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state='active',xray_status='verified',agent_status='installed',last_error='',updated_at=now() WHERE id=$1::uuid AND state='applying'`,policyID)
