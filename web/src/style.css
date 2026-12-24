@@ -1420,3 +1420,23 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .partner-row .danger{display:grid;place-items:center;width:36px;height:36px;border:1px solid rgba(240,141,145,.25);border-radius:9px;background:rgba(240,141,145,.08);color:var(--red);cursor:pointer}
 @media(max-width:900px){.partner-create{grid-template-columns:repeat(2,minmax(0,1fr))}.partner-assign-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.partner-create{grid-template-columns:1fr}.partner-row{align-items:flex-start}.partner-row>span{margin-inline-start:0;width:100%}}
+
+.partner-login-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:760px;margin-top:18px}
+.partner-login-form label{display:grid;gap:7px;color:var(--muted);font-size:11px}
+.partner-login-form input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2);color:var(--text)}
+.partner-login-form button{grid-column:1/-1;min-height:44px}
+.partner-portal{display:grid;gap:18px}
+.partner-portal-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.partner-portal-stats article{display:grid;justify-items:start;gap:7px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.partner-portal-stats svg{color:var(--blue)}
+.partner-portal-stats b{font-size:22px}
+.partner-portal-stats small{font-size:10px;color:var(--muted)}
+.partner-resource-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.partner-resource-actions button{display:flex;align-items:center;gap:8px}
+.partner-resource-list{display:grid;gap:8px}
+.partner-resource-list article{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.partner-resource-list article svg{flex:none;color:var(--blue)}
+.partner-resource-list article b{font-size:11px}
+.partner-resource-list article small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
+.partner-resource-list article span{margin-inline-start:auto;color:var(--muted);font-size:10px}
+@media(max-width:700px){.partner-login-form{grid-template-columns:1fr}.partner-portal-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
