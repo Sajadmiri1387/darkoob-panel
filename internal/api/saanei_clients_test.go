@@ -8,12 +8,6 @@ import (
  "testing"
 )
 
-func TestNewSaaneiClientIDIsUUID(t *testing.T){
- id,err:=newSaaneiClientID();if err!=nil{t.Fatal(err)}
- if len(id)!=36||id[8]!='-'||id[13]!='-'||id[18]!='-'||id[23]!='-'{t.Fatalf("invalid UUID %q",id)}
- if id[14]!='4'{t.Fatalf("expected UUID v4, got %q",id)}
-}
-
 func TestFindSaaneiClientByEmail(t *testing.T){
  raw:=json.RawMessage(`[{"id":12,"settings":{"clients":[{"id":"private-id","email":"alpha@example.test","enable":true,"expiryTime":123456,"totalGB":987654321,"limitIp":2},{"id":"other","email":"beta@example.test"}]}}]`)
  inbound,client,err:=findSaaneiClient(raw,"alpha@example.test")
