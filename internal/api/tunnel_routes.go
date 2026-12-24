@@ -130,7 +130,7 @@ func (s *Server) queueDueGREFailoverChecks(ctx context.Context,nodeID string)err
  AND primary_t.status='active' AND backup_t.status='active'
  AND NOT EXISTS(SELECT 1 FROM node_commands c WHERE c.node_id=r.node_id AND c.command_type='gre_route_failover_check'
    AND c.payload->>'route_id'=r.id::text AND c.status IN ('queued','leased'))
- ORDER BY r.next_check_at FOR UPDATE OF r SKIP LOCKED LIMIT 10`,nodeID)
+ ORDER BY r.next_check_at LIMIT 10 FOR UPDATE OF r SKIP LOCKED`,nodeID)
  if err!=nil{return err}
  type routeCheck struct{route,tunnel,cidr,peer,backup,backupIface,backupPeer,active string}
  checks:=make([]routeCheck,0)
