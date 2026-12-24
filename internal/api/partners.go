@@ -144,3 +144,9 @@ func (s *Server) getPartnerResources(w http.ResponseWriter,r *http.Request) {
  for rows.Next(){var kind,resource string;if err=rows.Scan(&kind,&resource);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read partner assignments"});return};key:=map[string]string{"node":"nodes","tunnel":"tunnels","saanei_panel":"saanei_panels"}[kind];if key!=""{result[key]=append(result[key],resource)}}
  writeJSON(w,200,result)
 }
+
+func (s *Server) partnerOwnsTunnel(r *http.Request,userID,tunnelID string) bool {
+ var ok bool
+ err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnels WHERE id=$1::uuid AND owner_user_id=$2)`,tunnelID,userID).Scan(&ok)
+ return err==nil&&ok
+}
