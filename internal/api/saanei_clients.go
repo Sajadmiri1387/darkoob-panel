@@ -87,18 +87,30 @@ func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Email=strings.TrimSpace(q.Email)
  if q.InboundID<=0||!validSaaneiClientEmail(q.Email)||q.TotalGB<0||q.TotalGB>100000||q.LimitIP<0||q.LimitIP>10000||q.ExpiryTime<0||len(q.Flow)>64||strings.ContainsAny(q.Flow," \t\r\n") {writeJSON(w,400,map[string]string{"error":"valid inbound, email, expiry and quota values are required"});return}
+ reserved:=false
+ partnerID:=""
+ if partner,ok:=s.partnerSession(r);ok{
+  partnerID=partner.ID
+  result,reserveErr:=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=used_gb+$2::numeric,used_users=used_users+1,updated_at=now() WHERE user_id=$1 AND enabled=true AND (quota_gb=0 OR ($2::numeric>0 AND used_gb+$2::numeric<=quota_gb)) AND (user_quota=0 OR used_users+1<=user_quota)`,partnerID,q.TotalGB)
+  if reserveErr!=nil{writeJSON(w,500,map[string]string{"error":"could not reserve partner allowance"});return}
+  affected,_:=result.RowsAffected()
+  if affected==0{writeJSON(w,402,map[string]string{"error":"partner allowance is insufficient: check remaining GB and user count"});return}
+  reserved=true
+ }
+ releaseAllowance:=func(){if reserved{_,_=s.db.ExecContext(r.Context(),`UPDATE partner_profiles SET used_gb=GREATEST(0,used_gb-$2::numeric),used_users=GREATEST(0,used_users-1),updated_at=now() WHERE user_id=$1`,partnerID,q.TotalGB);reserved=false}}
  totalBytes:=int64(q.TotalGB*1024*1024*1024)
  payload:=map[string]any{"client":map[string]any{"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":0,"reset":0,"flow":q.Flow},"inboundIds":[]int64{q.InboundID}}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  resp,err:=saaneiJSONRequest(ctx,client,base,"/panel/api/clients/add",http.MethodPost,csrf,payload)
- if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
+ if err!=nil{releaseAllowance();writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
  if saaneiEndpointMissing(resp){
-  legacyID,idErr:=randomSaaneiClientID();if idErr!=nil{writeJSON(w,500,map[string]string{"error":"could not generate client credentials"});return}
+  legacyID,idErr:=randomSaaneiClientID();if idErr!=nil{releaseAllowance();writeJSON(w,500,map[string]string{"error":"could not generate client credentials"});return}
   legacyClient:=map[string]any{"id":legacyID,"password":legacyID,"email":q.Email,"enable":true,"expiryTime":q.ExpiryTime,"totalGB":totalBytes,"limitIp":q.LimitIP,"tgId":"","subId":legacyID,"flow":q.Flow}
   resp,err=saaneiLegacyClientRequest(ctx,client,base,csrf,q.InboundID,legacyClient)
-  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client API"});return}
+  if err!=nil{releaseAllowance();writeJSON(w,502,map[string]string{"error":"could not reach legacy client API"});return}
  }
- if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ if err=saaneiMutationResult(resp);err!=nil{releaseAllowance();writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ reserved=false
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,201,map[string]any{"status":"created","email":q.Email,"message":"Client created on the Saanei panel."})
 }
