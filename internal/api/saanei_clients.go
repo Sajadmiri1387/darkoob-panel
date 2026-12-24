@@ -162,3 +162,29 @@ func (s *Server) getSaaneiClientLinks(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
  writeJSON(w,200,map[string]any{"email":email,"links":envelope.Obj})
 }
+
+func (s *Server) getSaaneiClientTraffic(w http.ResponseWriter,r *http.Request){
+ id,email:=r.PathValue("id"),strings.TrimSpace(r.PathValue("email"))
+ if !validSaaneiClientEmail(email){writeJSON(w,400,map[string]string{"error":"valid client email is required"});return}
+ base,client,_,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ resp,err:=saaneiRequest(ctx,client,http.MethodGet,base+"/panel/api/clients/traffic/"+url.PathEscape(email),"",nil,"")
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not request client traffic"});return}
+ defer resp.Body.Close()
+ body,err:=io.ReadAll(io.LimitReader(resp.Body,2<<20));if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read client traffic"});return}
+ var envelope saaneiEnvelope
+ if resp.StatusCode<200||resp.StatusCode>=300||json.Unmarshal(body,&envelope)!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"client traffic API is unavailable on this panel version"});return}
+ w.Header().Set("Cache-Control","no-store")
+ writeJSON(w,200,map[string]any{"email":email,"traffic":envelope.Obj})
+}
+
+func (s *Server) resetSaaneiClientTraffic(w http.ResponseWriter,r *http.Request){
+ id,email:=r.PathValue("id"),strings.TrimSpace(r.PathValue("email"))
+ if !validSaaneiClientEmail(email){writeJSON(w,400,map[string]string{"error":"valid client email is required"});return}
+ base,client,csrf,err:=s.saaneiPanelSession(r,id);if err!=nil{writeJSON(w,403,map[string]string{"error":err.Error()});return}
+ ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
+ resp,err:=saaneiRequest(ctx,client,http.MethodPost,base+"/panel/api/clients/resetTraffic/"+url.PathEscape(email),csrf,nil,"")
+ if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach traffic reset API"});return}
+ if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
+ w.WriteHeader(http.StatusNoContent)
+}
