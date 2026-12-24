@@ -143,7 +143,7 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
  }
  if req.Mode=="gre" {
   var online bool;var version string
-  if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.13.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.12.0 or newer"});return }
+  if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.13.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.13.0 or newer"});return }
  }
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil { writeJSON(w,500,map[string]string{"error":"database error"});return };defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,`SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))`,panelID,inboundID);err!=nil { writeJSON(w,500,map[string]string{"error":"could not lock inbound policy"});return }
