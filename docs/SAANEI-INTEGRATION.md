@@ -23,7 +23,7 @@ Use HTTPS with a valid certificate. HTTP sends the login credentials over an une
 - View live inbound metadata and safe client metadata without exposing UUIDs, passwords, flows, private keys, or stream settings in list responses.
 - Create, edit (advanced JSON), enable, disable, and delete inbounds. Full inbound configuration is returned only to owner/admin/operator roles with Cache-Control: no-store.
 - Create clients with generated protocol credentials, update expiry/quota/device limits, enable/disable, renew, delete, and retrieve share/subscription links.
-- Partners can manage clients on panels explicitly assigned to their account; inbound configuration writes remain owner/admin/operator-only.
+- A Saanei panel can be assigned to only one partner at a time, preventing cross-partner client visibility. Partners can manage clients on their exclusively assigned panels; inbound configuration writes remain owner/admin/operator-only.
 - Connection status and last successful check are stored per panel.
 
 Client mutations use the current 3X-UI Clients API endpoints (/panel/api/clients/add, /update/{email}, /del/{email}, and /links/{email}). Inbound mutations use /panel/api/inbounds/add, /update/{id}, /setEnable/{id}, and /del/{id}. Older/custom forks may expose different paths or payloads; a compatibility adapter and live acceptance test are still required. 2FA login and detailed cross-panel usage aggregation are not implemented yet.
