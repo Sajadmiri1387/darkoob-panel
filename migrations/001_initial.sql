@@ -263,3 +263,17 @@ CREATE INDEX IF NOT EXISTS idx_partner_ledger_owner_date ON partner_ledger(partn
 -- Allow recording commission payouts in the audit ledger.
 ALTER TABLE partner_ledger DROP CONSTRAINT IF EXISTS partner_ledger_entry_type_check;
 ALTER TABLE partner_ledger ADD CONSTRAINT partner_ledger_entry_type_check CHECK(entry_type IN ('sale','adjustment','payout'));
+
+-- Cloudflare DNS connections. API tokens are encrypted with the installation key.
+CREATE TABLE IF NOT EXISTS cloudflare_connections (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ name TEXT NOT NULL,
+ zone_id TEXT NOT NULL,
+ domain TEXT NOT NULL,
+ record_type TEXT NOT NULL CHECK(record_type IN ('A','AAAA')),
+ proxied BOOLEAN NOT NULL DEFAULT false,
+ token_ciphertext BYTEA NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(zone_id,domain,record_type)
+);
