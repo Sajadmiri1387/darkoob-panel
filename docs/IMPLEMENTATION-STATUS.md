@@ -1,61 +1,64 @@
-# Implementation status
+# Darkoob Panel — implementation status
 
-This document distinguishes persisted control-plane features from operations that are not yet safe to claim as live.
+This document reflects the code currently present on `main`. It distinguishes implemented control-plane behavior from protocol engines and operational capabilities that are still pending. A successful CI run is not proof of a live two-server deployment.
 
-## Implemented in the current foundation
+## Implemented foundation
 
-- Dashboard infrastructure panels read the authenticated node and tunnel inventory; the dashboard, network view, and empty states do not seed or invent example servers, locations, routes, or health values. Registered nodes appear dynamically after creation/enrollment.
-- Server registration can issue a single-use 15-minute Agent enrollment token scoped to one specific node; enrollment tokens cannot be used to enroll a different server.
-- Owner-only user administration supports creating admin/operator/viewer accounts, changing non-owner roles, deleting users, and revoking their active sessions. Operators can manage infrastructure; viewers have read-only access; admins and owners retain administrative access.
-- Tunnel drafts can be associated with an explicit source node, destination node, and protocol port where applicable; tunnel inventory returns those endpoint records for the network view. GRE drafts do not require a TCP/UDP port.
+- Dark Persian RTL dashboard with authenticated owner/admin/operator/viewer roles.
+- PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
+- Product display-name setting and signed feature entitlements.
+- Owner-only user administration, session revocation, node disable and credential revocation.
+- Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
+- Tunnel endpoint pairing with explicit Iran-side and outside-side node records.
+- GRE over IPv4: typed two-sided apply, point-to-point /31 addressing validation, two-sided ICMP verification, rollback on failure, and observed lifecycle states.
+- Explicit IPv4 destination routes through a dedicated policy-routing table; default-route changes are blocked and route ownership markers are checked before modification/removal.
+- Ordered GRE backup paths (up to five), periodic bounded peer probes, automatic primary/backup selection, and persisted failover state/events.
+- Linux Agent command protocol uses a closed allow-list of typed operations; arbitrary shell commands are not accepted.
+- Agent updater verifies SHA-256, rejects releases older than v0.8.0, preserves the existing node credential, and restores the previous binary if the service fails after update.
+- Panel installer provisions a dedicated PostgreSQL role/database and restricted systemd service; it avoids overwriting an existing Caddy installation.
+- Panel updater runs tests/builds, backs up the previous binary/dashboard, health-checks the restarted service, and rolls back on failed health checks.
 
-- Owner/admin session login with bcrypt password hashes and HttpOnly session cookie.
-- Role gate for administrative operations: only owner and admin sessions are accepted. The server-side API_TOKEN remains an emergency/bootstrap credential and must never be embedded in browser assets.
-- Single-use enrollment tokens with a 15-minute expiry; only SHA-256 token hashes are stored.
-- Per-node bearer credentials; only credential hashes are stored by the control plane.
-- Agent heartbeat and node inventory persisted in PostgreSQL.
-- Linux Agent telemetry collection for CPU utilization, RAM usage, and cumulative RX/TX byte counters; latest samples are persisted and exposed to the authenticated dashboard.
-- Checksum-verified Linux amd64/arm64 Agent release workflow and a restricted systemd installer; the first release still requires publishing a version tag.
-- Editable product display name persisted per installation through owner/admin settings.
-- Node registration, metadata update, disable operation, and credential revocation.
-- Stale heartbeat display as offline after 90 seconds.
-- Summary counts, recent event log API, and persistent tunnel draft records.
-- Feature entitlement checks on tunnel draft creation; Premium engines are rejected unless the signed license includes the required feature.
+## Implemented GRE scope and important limits
+
+- GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and Agent capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`.
+- Both public endpoints and their provider firewalls must allow IP protocol 47. ICMP echo request/reply must work through the GRE interface for peer verification.
+- Tunnel endpoint addresses must be the two distinct addresses of one IPv4 /31 point-to-point subnet.
+- An active GRE tunnel means both Agents applied the interface and both peer probes succeeded at activation time. It does not mean application traffic or the default route is redirected.
+- Explicit destination routes are installed on the Iran-side node only, via a dedicated routing table. The outside node must already route the destination network appropriately.
+- Failover applies to explicitly configured destination routes with GRE backup paths. It does not provide default-route failover, load balancing, or a full cluster control plane.
+- Failover checks are scheduled when the Iran-side Agent polls the control plane; they are not an independent always-running server-side scheduler. A disconnected Agent cannot execute a failover.
+- GRE has no TCP/UDP port; it uses IP protocol 47.
 
 ## Not yet implemented
 
-- Mutual TLS and automated node certificate rotation.
-- Windows/macOS Agent installers and cross-platform telemetry.
-- Tunnel engine adapters that validate, plan, apply, observe, health-check, and roll back real network configuration. Tunnel lifecycle controls currently manage endpoint-linked drafts only; they do not execute network changes.
-- Latency and packet-loss probes between nodes, active route verification, and tunnel-specific health checks.
-- Real-time bandwidth rates and historical traffic chart are now derived from successive Agent RX/TX counters; first samples correctly show no rate until a second sample is available.
-- Multi-path routing, automatic failover, route rollback guards, and cluster load balancing.
-- Port-forwarding rule lifecycle and firewall integration.
-- Production license issuer, renewal, revocation, offline grace policy, and customer account portal.
-- Full audit and security hardening including login throttling, MFA, recovery, and session management.
+- Real WireGuard, FRP, Backhaul, Xray, and SSH tunnel adapters. Their current UI/configuration/entitlement entries must not be interpreted as live engine support.
+- TCP/UDP port-forward lifecycle, firewall integration, ranges, and end-to-end forwarding verification.
+- GRE carrier variants such as WSS encapsulation, 6to4, 4in6, and IPv6 GRE.
+- Mutual TLS node identity, certificate rotation, MFA, login throttling, CSRF hardening review, and full security audit.
+- Windows/macOS Agents and installers.
+- Latency, jitter, packet-loss, MTU and throughput diagnostics beyond bounded ICMP reachability checks.
+- Full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
+- Production license issuer, renewal/revocation service, offline grace policy, and customer portal.
 
-## API endpoints
+## Operational release gates
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | /api/v1/summary | Persisted node/tunnel counts |
-| GET | /api/v1/metrics | Latest Agent CPU, RAM, cumulative RX/TX counters, and measured rates derived from consecutive samples |
-| GET | /api/v1/metrics/history?range=1h\|24h\|7d | Bucketed measured RX/TX rate history across reporting nodes |
-| GET/PUT | /api/v1/settings | Read/update product display name |
-| GET/POST | /api/v1/nodes | List and register nodes |
-| PATCH/DELETE | /api/v1/nodes/{id} | Update or disable a node; delete revokes its agent credentials |
-| POST | /api/v1/enrollment-tokens | Issue one-time enrollment token |
-| POST | /api/v1/agent/enroll | Enroll an agent |
-| POST | /api/v1/agent/heartbeat | Agent heartbeat |
-| GET | /api/v1/events | Latest 100 control-plane events |
-| GET/POST | /api/v1/tunnels | List or save tunnel drafts |\n| PATCH/DELETE | /api/v1/tunnels/{id} | Edit or delete draft tunnels; active tunnels are protected |
-| GET | /api/v1/plan | Current entitlements |
-| POST | /api/v1/license/activate | Activate a signed license |
+1. Publish the Agent release tag `v0.8.0` from GitHub Actions → Release Agent, then confirm the release contains Linux amd64, Linux arm64, and SHA256SUMS assets.
+2. Install/update the panel on a clean supported Ubuntu server and confirm `/healthz`, login, database migrations, and the secret login path.
+3. Install/update Agent on two real Linux nodes; verify service capabilities and fresh heartbeats on both.
+4. Permit GRE protocol 47 and ICMP in both host/provider firewalls; create a test /31 GRE tunnel and confirm both sides become active only after verification.
+5. Add a test destination route, verify traffic reaches the intended outside-side network, then test primary failure, backup activation, primary recovery, and both-paths-down behavior.
+6. Verify rollback and recovery after Agent disconnects, command expiry, reboot, and failed updates before production use.
 
-## Agent deployment status
+## API surface
 
-The installer requires systemd, HTTPS access to the API, curl, and sha256sum. It downloads the latest GitHub Release and verifies SHA-256 before installation. Agent bearer credentials are stored with restrictive file permissions and reused after restart. These credentials are not mTLS certificates.
+The current API includes authenticated endpoints for summary, metrics/history, settings, nodes, enrollment, events, tunnel drafts, tunnel pairing, explicit GRE routes, licensing, and Agent command polling/acknowledgement. Consult `internal/api/server.go` for the authoritative route registration.
 
-## Tunnel draft safety
+## Safety rules
 
-A saved tunnel is draft, not active. Saving a draft does not install routes, create interfaces, change firewall rules, or restart network services. The panel must not mark a tunnel active until a compatible engine adapter confirms observed state. Premium feature checks are enforced by the API, not only by the UI.
+- A saved draft or a merely paired tunnel is never reported as active.
+- A tunnel becomes active only after observed engine checks succeed.
+- Never execute arbitrary shell text received from the panel.
+- Never modify the system default route implicitly.
+- Never overwrite or remove routes/rules that are not marked as Darkoob-owned.
+- Keep secrets out of logs; persist only hashes or encrypted material where appropriate.
+- A successful CI or dashboard deployment does not replace real two-node network acceptance tests.
