@@ -24,7 +24,7 @@ func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
  tunnelID:=strings.TrimSpace(r.PathValue("id"))
  var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnels WHERE id=$1::uuid)`,tunnelID).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"tunnel not found"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,host(destination_cidr),host(peer_ip),status,created_at,updated_at FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,destination_cidr::text,host(peer_ip),status,created_at,updated_at FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load tunnel routes"});return}
  defer rows.Close()
  items:=make([]map[string]any,0)
