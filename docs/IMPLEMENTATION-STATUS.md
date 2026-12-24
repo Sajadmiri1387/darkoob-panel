@@ -11,7 +11,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
 - Tunnel endpoint pairing with explicit Iran-side and outside-side node records.
 - GRE over IPv4: typed two-sided apply, point-to-point /31 addressing validation, two-sided ICMP verification, rollback on failure, and observed lifecycle states.
-- WireGuard over IPv4: two-sided local key generation, public-key exchange, typed interface/peer configuration, fresh-handshake verification, and two-sided rollback; private keys remain on their respective Agents.
+- WireGuard over IPv4: two-sided local key generation, public-key exchange, typed interface/peer configuration, fresh-handshake verification, two-sided rollback, and local configuration persistence for Agent/host restart recovery; private keys remain on their respective Agents.
 - Explicit IPv4 destination routes through a dedicated policy-routing table; default-route changes are blocked and route ownership markers are checked before modification/removal.
 - Ordered GRE backup paths (up to five), periodic bounded peer probes, automatic primary/backup selection, and persisted failover state/events.
 - Linux Agent command protocol uses a closed allow-list of typed operations; arbitrary shell commands are not accepted.
@@ -38,6 +38,7 @@ This document reflects the code currently present on `main`. It distinguishes im
 - Mutual TLS node identity, certificate rotation, MFA, login throttling, CSRF hardening review, and full security audit.
 - Windows/macOS Agents and installers.
 - Latency, jitter, packet-loss, MTU and throughput diagnostics beyond bounded ICMP reachability checks.
+- Automatic panel-side reconciliation of a WireGuard tunnel whose startup recovery fails; the Agent currently logs a recovery warning and needs operator inspection.
 - Full encrypted backup/restore, customer plans/usage ledger, Telegram/webhook notifications, CLI, and audited restricted terminal.
 - Production license issuer, renewal/revocation service, offline grace policy, and customer portal.
 
