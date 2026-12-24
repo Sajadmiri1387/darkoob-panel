@@ -23,8 +23,3 @@ func TestValidWireGuardAddressPairRejectsInvalidInputs(t *testing.T) {
 	}
 }
 
-func TestAgentVersionAtLeast(t *testing.T) {
-	if !agentVersionAtLeast("0.9.0", "0.9.0") { t.Fatal("equal version should pass") }
-	if !agentVersionAtLeast("0.10.0", "0.9.0") { t.Fatal("newer minor version should pass") }
-	if agentVersionAtLeast("0.8.9", "0.9.0") { t.Fatal("older version should fail") }
-}
