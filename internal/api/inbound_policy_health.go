@@ -19,7 +19,7 @@ func (s *Server) queueInboundPolicyHealthChecks(ctx context.Context) error {
  for rows.Next(){var v candidate;if err=rows.Scan(&v.id,&v.node,&v.primary,&v.backups,&v.mark,&v.lastActive,&v.version);err!=nil{rows.Close();return err};candidates=append(candidates,v)}
  if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
  for _,v:=range candidates {
-  if !agentVersionAtLeast(v.version,"0.13.0"){continue}
+  if !agentVersionAtLeast(v.version,"0.13.0"){_,_=s.db.ExecContext(ctx,"UPDATE saanei_inbound_policies SET health_state='agent_upgrade_required',last_error='Agent 0.13.0 or newer is required for per-inbound failover',next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'",v.id);continue}
   primary,err:=s.resolvePolicyTunnelForHealth(ctx,v.primary,v.node)
   if err!=nil { _,_=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='path_config_invalid',last_error=$2,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'`,v.id,err.Error());continue }
   var backupIDs []string
