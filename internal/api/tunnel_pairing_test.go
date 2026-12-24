@@ -29,3 +29,24 @@ func TestValidGREPointToPointPairRejectsInvalidPairs(t *testing.T) {
   }
  }
 }
+
+func TestTunnelEngineImplemented(t *testing.T) {
+	tests := []struct {
+		engine string
+		want   bool
+	}{
+		{engine: "gre", want: true},
+		{engine: "wireguard", want: false},
+		{engine: "frp", want: false},
+		{engine: "backhaul", want: false},
+		{engine: "tcp-forward", want: false},
+		{engine: "unknown", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.engine, func(t *testing.T) {
+			if got := tunnelEngineImplemented(tt.engine); got != tt.want {
+				t.Fatalf("tunnelEngineImplemented(%q) = %v, want %v", tt.engine, got, tt.want)
+			}
+		})
+	}
+}
