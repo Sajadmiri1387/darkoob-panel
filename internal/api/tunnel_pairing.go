@@ -88,7 +88,7 @@ func (s *Server) pairTunnel(w http.ResponseWriter,r *http.Request) {
  if err==nil && engine=="tcp-forward" {
   if !iranOnline||!outsideOnline {writeJSON(w,409,map[string]string{"error":"برای اجرای TCP Forward هر دو Agent باید آنلاین باشند."});return}
   if !agentVersionAtLeast(iranAgentVersion,"0.10.0") {writeJSON(w,409,map[string]string{"error":"برای TCP Forward باید Agent نسخه 0.10.0 یا جدیدتر روی سرور ایران نصب باشد."});return}
-  ip:=net.ParseIP(outsideAddress.String);if ip==nil||ip.To4()==nil {writeJSON(w,400,map[string]string{"error":"TCP Forward currently requires a public IPv4 address on the outside node"});return}
+  ip:=net.ParseIP(outsideAddress.String);if ip==nil||ip.To4()==nil||ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsUnspecified()||ip.IsMulticast() {writeJSON(w,400,map[string]string{"error":"TCP Forward currently requires a routable public IPv4 address on the outside node"});return}
   var cfg struct{TargetPort int `json:"target_port"`}
   if json.Unmarshal(cfgRaw,&cfg)!=nil||cfg.TargetPort<1||cfg.TargetPort>65535 {writeJSON(w,400,map[string]string{"error":"invalid TCP Forward destination port"});return}
   forwardID:="dktf"+strings.ReplaceAll(tunnelID,"-","")[:8]
