@@ -248,8 +248,8 @@ func checkGRERouteFailover(p map[string]any)(map[string]any,error){
  }
  if len(backups)==0{return nil,fmt.Errorf("at least one backup GRE path is required")}
  primaryOK:=probeGREPeer(iface,peer);selected,found,backupOK:=selectFirstReachableBackup(backups,probeGREPeer)
- targetTunnel,targetIface,targetPeer,state:=primaryTunnel,iface,peer,"primary"
- if !primaryOK { state="both_down";if found{targetTunnel=selected.TunnelID;targetIface=selected.Interface;targetPeer=selected.PeerIP;state="backup"} }
+ targetTunnel,targetIface,targetPeer,state:=activeTunnel,iface,peer,"primary"
+ if primaryOK { targetTunnel=primaryTunnel } else { state="both_down";if found{targetTunnel=selected.TunnelID;targetIface=selected.Interface;targetPeer=selected.PeerIP;state="backup"} }
  if state!="both_down"&&targetTunnel!=activeTunnel {
   routeOut,inspectErr:=exec.Command("ip","-4","route","show","table",greRouteTable,"exact",cidr).CombinedOutput()
   if inspectErr!=nil{return nil,fmt.Errorf("could not inspect Darkoob route before failover: %s",strings.TrimSpace(string(routeOut)))}
