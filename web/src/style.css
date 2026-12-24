@@ -1996,3 +1996,61 @@ html,body,#root{width:100%;min-width:320px;min-height:100%;margin:0}
  .ref-brand-header small{font-size:9px!important}
  .rail-brand img{width:140px!important;height:62px!important;max-width:62%!important}
 }
+
+
+/* Darkoob signature dashboard — reference-inspired control room */
+.ref-brand-header img,.rail-brand img{content:url('/darkoob-panel/branding/darkoob-brand.svg')!important;object-fit:contain!important;filter:drop-shadow(0 0 12px rgba(139,76,255,.28))!important}
+.ref-brand-header img{width:142px!important;height:58px!important}
+.rail-brand img{width:154px!important;height:66px!important;max-width:100%!important}
+.ref-brand-header>div,.rail-brand>div{display:none!important}
+.ref-dashboard .data-hero{
+ position:relative!important;min-height:clamp(440px,47vw,590px)!important;
+ overflow:hidden!important;border-radius:26px!important;padding:28px 30px 24px!important;
+ background:
+ radial-gradient(ellipse at 70% 85%,rgba(26,104,144,.36),transparent 45%),
+ radial-gradient(ellipse at 22% 30%,rgba(57,79,139,.24),transparent 40%),
+ linear-gradient(160deg,#08101f 0%,#0d1d32 48%,#123b50 100%)!important;
+ border:1px solid rgba(115,155,205,.2)!important;box-shadow:0 24px 70px rgba(0,0,0,.24)!important;
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(180px,230px)!important;
+ grid-template-rows:auto 1fr auto!important;gap:18px!important;isolation:isolate!important
+}
+.ref-dashboard .data-hero:before{
+ content:""!important;position:absolute!important;inset:0!important;z-index:-1!important;pointer-events:none!important;
+ background-image:radial-gradient(2px 2px at 10% 18%,#d7efff 98%,transparent),radial-gradient(1.5px 1.5px at 28% 32%,#d7efff 98%,transparent),radial-gradient(2px 2px at 48% 14%,#d7efff 98%,transparent),radial-gradient(1.5px 1.5px at 71% 28%,#d7efff 98%,transparent),radial-gradient(2px 2px at 89% 19%,#d7efff 98%,transparent),radial-gradient(1px 1px at 61% 48%,#d7efff 98%,transparent),radial-gradient(1.5px 1.5px at 17% 56%,#d7efff 98%,transparent);
+ background-size:100% 100%!important;opacity:.5!important
+}
+.ref-dashboard .tunnel-hero-head{display:contents!important}
+.ref-dashboard .tunnel-status{grid-column:2!important;grid-row:1!important;text-align:right!important;align-items:flex-end!important;z-index:2!important}
+.ref-dashboard .tunnel-status strong{font-size:clamp(26px,3vw,42px)!important;color:#35df9a!important;font-weight:900!important}
+.ref-dashboard .tunnel-latency{grid-column:1!important;grid-row:1!important;text-align:left!important;align-self:start!important;z-index:2!important}
+.ref-dashboard .tunnel-latency>b{font-size:clamp(32px,3.8vw,52px)!important;color:#f5f8ff!important}
+.ref-dashboard .data-hero-nodes{grid-column:1!important;grid-row:2!important;align-self:center!important;display:flex!important;flex-direction:column!important;gap:12px!important;max-width:min(100%,520px)!important;max-height:none!important;overflow:visible!important;z-index:3!important}
+.ref-dashboard .data-hero-node{width:min(100%,390px)!important;min-height:76px!important;background:linear-gradient(110deg,rgba(43,104,183,.95),rgba(30,75,142,.92))!important;border:1px solid rgba(138,190,255,.3)!important;border-radius:18px!important;box-shadow:0 14px 30px rgba(0,0,0,.18)!important}
+.ref-dashboard .data-hero-node:nth-child(even){background:linear-gradient(110deg,rgba(255,137,40,.98),rgba(226,104,25,.95))!important;color:#171c28!important}
+.ref-dashboard .data-hero-node:nth-child(even) small,.ref-dashboard .data-hero-node:nth-child(even) em{color:#222a38!important}
+.ref-dashboard .data-hero-empty{max-width:440px!important;min-height:150px!important;background:rgba(7,18,31,.38)!important;border:1px dashed rgba(174,209,239,.25)!important;border-radius:20px!important;padding:24px!important;backdrop-filter:blur(8px)!important}
+.ref-dashboard .tunnel-hero-actions{grid-column:1/-1!important;grid-row:3!important;z-index:4!important;justify-content:space-between!important;align-self:end!important}
+.ref-dashboard .tunnel-landscape{position:absolute!important;z-index:1!important;left:0!important;right:0!important;bottom:0!important;height:25%!important;pointer-events:none!important;opacity:1!important}
+.ref-dashboard .tunnel-landscape:before{content:""!important;position:absolute!important;inset:45% -5% -5%!important;background:linear-gradient(175deg,#e4f2f5,#b6d2d9 70%,#edf6f6)!important;clip-path:polygon(0 28%,15% 13%,31% 30%,50% 5%,68% 28%,82% 10%,100% 25%,100% 100%,0 100%)!important}
+.ref-dashboard .tunnel-landscape:after{content:""!important;position:absolute!important;left:0!important;right:0!important;bottom:0!important;height:52%!important;background:linear-gradient(180deg,#c8e0e5,#eef8f7)!important;clip-path:polygon(0 45%,18% 22%,36% 40%,56% 0,74% 35%,100% 12%,100% 100%,0 100%)!important}
+.ref-dashboard .tunnel-landscape .pine{z-index:3!important;bottom:3%!important;filter:drop-shadow(0 3px 2px #071725)!important}
+.ref-dashboard .tunnel-landscape .snow-hill{display:none!important}
+.ref-dashboard .ref-middle,.ref-dashboard .ref-bottom{gap:16px!important}
+.ref-dashboard .ref-card{border-radius:20px!important;background:linear-gradient(145deg,#121b1d,#0c1517)!important;border:1px solid rgba(122,163,160,.17)!important}
+.ref-dashboard .stat{border-radius:18px!important;min-height:150px!important}
+.ref-dashboard .stat strong{font-size:clamp(24px,2.1vw,34px)!important}
+@media(max-width:900px){
+ .ref-brand-header img{width:112px!important;height:50px!important}
+ .rail-brand img{width:148px!important;height:62px!important}
+ .ref-dashboard .data-hero{min-height:430px!important;padding:18px!important;grid-template-columns:minmax(0,1fr) 150px!important}
+ .ref-dashboard .data-hero-node{width:100%!important;min-height:66px!important}
+}
+@media(max-width:620px){
+ .ref-brand-header img{width:98px!important;height:44px!important}
+ .ref-dashboard .data-hero{display:flex!important;flex-direction:column!important;min-height:540px!important;padding:16px!important}
+ .ref-dashboard .tunnel-status{align-self:flex-end!important}
+ .ref-dashboard .tunnel-latency{align-self:flex-start!important}
+ .ref-dashboard .data-hero-nodes{width:100%!important;max-width:none!important}
+ .ref-dashboard .data-hero-node{width:100%!important}
+ .ref-dashboard .tunnel-hero-actions{margin-top:auto!important;flex-wrap:wrap!important}
+}
