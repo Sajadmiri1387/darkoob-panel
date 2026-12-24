@@ -1455,3 +1455,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 
 .saanei-inbound-actions{display:flex;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
 .saanei-inbound-actions button{font-size:9px;padding:5px 8px}
+
+.saanei-inbound-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.saanei-inbound-head-actions .primary{min-height:34px;padding:0 12px;font-size:10px}
+.saanei-inbound-editor{margin:14px 0;padding:16px;border:1px solid var(--line-strong);border-radius:13px;background:var(--surface-2)}
+.saanei-inbound-editor textarea{display:block;width:100%;min-height:320px;margin:12px 0;padding:13px;border:1px solid var(--line-strong);border-radius:10px;background:#07101c;color:#cfe4f8;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;direction:ltr;text-align:left;resize:vertical;tab-size:2}
+.saanei-inbound-editor .saanei-submit{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.saanei-inbound-editor .saanei-submit small{color:var(--muted);font-size:10px}
