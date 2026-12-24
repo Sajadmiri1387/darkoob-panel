@@ -29,6 +29,7 @@ func (s *Server) createTunnelWithPairCode(w http.ResponseWriter,r *http.Request)
  if q.Engine=="gre"&&q.Port!=0&&(q.Port<1||q.Port>65535){writeJSON(w,400,map[string]string{"error":"invalid GRE port"});return}
  features:=map[string]string{"tcp-forward":"tunnels.basic","wireguard":"tunnels.wireguard","gre":"tunnels.gre","frp":"tunnels.frp","backhaul":"tunnels.backhaul"}
  feature,ok:=features[q.Engine];if !ok{writeJSON(w,400,map[string]string{"error":"unsupported tunnel engine"});return}
+ if q.Engine!="gre" {writeJSON(w,http.StatusNotImplemented,map[string]string{"error":"این موتور هنوز آداپتور اجرایی ندارد؛ فعلاً فقط GRE قابل نصب و تست است."});return}
  enabled,err:=s.featureEnabled(r,feature);if err!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":feature});return}
  cfg:=q.Config;if len(cfg)==0{cfg=[]byte("{}")};if !json.Valid(cfg){writeJSON(w,400,map[string]string{"error":"config must be valid JSON"});return}
  var address sql.NullString
