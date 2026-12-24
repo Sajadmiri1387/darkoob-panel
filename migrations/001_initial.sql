@@ -97,7 +97,7 @@ CREATE INDEX IF NOT EXISTS idx_tunnel_pairings_expiry ON tunnel_pairings(expires
 CREATE TABLE IF NOT EXISTS node_commands (
  id BIGSERIAL PRIMARY KEY,
  node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
- command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback')),
+ command_type TEXT NOT NULL CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove')),
  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','succeeded','failed','expired')),
  lease_token_hash TEXT,
@@ -109,3 +109,16 @@ CREATE TABLE IF NOT EXISTS node_commands (
 );
 CREATE INDEX IF NOT EXISTS idx_node_commands_poll ON node_commands(node_id,status,id);
 CREATE INDEX IF NOT EXISTS idx_node_commands_expiry ON node_commands(expires_at);
+CREATE TABLE IF NOT EXISTS tunnel_routes (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ tunnel_id UUID NOT NULL REFERENCES tunnels(id) ON DELETE CASCADE,
+ node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+ destination_cidr CIDR NOT NULL,
+ peer_ip INET NOT NULL,
+ status TEXT NOT NULL DEFAULT 'applying' CHECK (status IN ('applying','active','removing','failed','degraded')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(tunnel_id,node_id,destination_cidr)
+);
+CREATE INDEX IF NOT EXISTS idx_tunnel_routes_tunnel ON tunnel_routes(tunnel_id,created_at DESC);
+
