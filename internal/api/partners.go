@@ -63,6 +63,8 @@ func (s *Server) updatePartner(w http.ResponseWriter,r *http.Request) {
  res,err:=tx.ExecContext(r.Context(),`UPDATE partner_profiles SET display_name=COALESCE($2,display_name),enabled=COALESCE($3,enabled),max_nodes=COALESCE($4,max_nodes),max_tunnels=COALESCE($5,max_tunnels),credit_balance=COALESCE($6::numeric,credit_balance),updated_at=now() WHERE user_id=$1`,id,q.DisplayName,q.Enabled,q.MaxNodes,q.MaxTunnels,q.CreditBalance)
  if err!=nil{writeJSON(w,400,map[string]string{"error":"could not update partner profile"});return};n,_:=res.RowsAffected();if n==0{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
  if q.Password!="" {hash,e:=bcrypt.GenerateFromPassword([]byte(q.Password),bcrypt.DefaultCost);if e!=nil{writeJSON(w,500,map[string]string{"error":"could not secure password"});return};if _,e=tx.ExecContext(r.Context(),`UPDATE users SET password_hash=$2 WHERE id=$1 AND role='partner'`,id,string(hash));e!=nil{writeJSON(w,500,map[string]string{"error":"could not update partner password"});return}}
+ if q.Password!="" {if _,e:=tx.ExecContext(r.Context(),`UPDATE admin_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`,id);e!=nil{writeJSON(w,500,map[string]string{"error":"could not revoke partner sessions"});return}}
+ if q.Enabled!=nil&&!*q.Enabled {if _,e:=tx.ExecContext(r.Context(),`UPDATE admin_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`,id);e!=nil{writeJSON(w,500,map[string]string{"error":"could not revoke partner sessions"});return}}
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit partner update"});return}
  writeJSON(w,200,map[string]string{"status":"updated"})
 }
@@ -70,8 +72,12 @@ func (s *Server) updatePartner(w http.ResponseWriter,r *http.Request) {
 func (s *Server) deletePartner(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
  id:=r.PathValue("id")
- res,err:=s.db.ExecContext(r.Context(),`DELETE FROM users WHERE id=$1 AND role='partner'`,id)
- if err!=nil{writeJSON(w,500,map[string]string{"error":"could not delete partner"});return};n,_:=res.RowsAffected();if n==0{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
+ tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
+ var exists bool
+ if err=tx.QueryRowContext(r.Context(),\`SELECT EXISTS(SELECT 1 FROM partner_profiles WHERE user_id=$1)\`,id).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"partner not found"});return}
+ if _,err=tx.ExecContext(r.Context(),\`UPDATE admin_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL\`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not revoke partner sessions"});return}
+ if _,err=tx.ExecContext(r.Context(),\`DELETE FROM users WHERE id=$1 AND role='partner'\`,id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not delete partner"});return}
+ if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit partner deletion"});return}
  w.WriteHeader(http.StatusNoContent)
 }
 
