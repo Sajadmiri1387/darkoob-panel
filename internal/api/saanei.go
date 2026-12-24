@@ -206,3 +206,28 @@ func (s *Server) deleteSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 	_,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('warning','saanei.panel_removed',jsonb_build_object('panel_id',$1))`,id)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Server) updateSaaneiPanel(w http.ResponseWriter, r *http.Request) {
+	if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
+	if len(s.saaneiKey)!=32 { writeJSON(w,503,map[string]string{"error":"panel credential encryption is not configured"}); return }
+	id:=r.PathValue("id")
+	var q struct { Name *string `json:"name"`; BaseURL *string `json:"base_url"`; Username *string `json:"username"`; Password string `json:"password"` }
+	if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,16*1024)).Decode(&q);err!=nil { writeJSON(w,400,map[string]string{"error":"invalid JSON"}); return }
+	var oldBase,oldUser string; var oldCipher []byte
+	if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1`,id).Scan(&oldBase,&oldUser,&oldCipher);err!=nil { writeJSON(w,404,map[string]string{"error":"panel not found"}); return }
+	name:= ""; if q.Name!=nil { name=strings.TrimSpace(*q.Name) } else { _=s.db.QueryRowContext(r.Context(),`SELECT name FROM saanei_panels WHERE id=$1`,id).Scan(&name) }
+	base:=oldBase; var err error; if q.BaseURL!=nil { base,err=normalizeSaaneiURL(*q.BaseURL) }
+	username:=oldUser; if q.Username!=nil { username=strings.TrimSpace(*q.Username) }
+	password:=q.Password
+	if password=="" { password,err=s.decryptSaaneiSecret(oldCipher) }
+	if err!=nil || name=="" || len([]rune(name))>80 || username=="" || len(username)>254 || len(password)>1024 {
+		writeJSON(w,400,map[string]string{"error":"name, valid panel URL and username are required"}); return
+	}
+	ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second); defer cancel()
+	if _,err=saaneiLoginAndList(ctx,base,username,password);err!=nil { writeJSON(w,502,map[string]string{"error":"updated connection test failed: "+err.Error()}); return }
+	encrypted,err:=s.encryptSaaneiSecret(password); if err!=nil { writeJSON(w,500,map[string]string{"error":"could not encrypt panel credentials"}); return }
+	_,err=s.db.ExecContext(r.Context(),`UPDATE saanei_panels SET name=$2,base_url=$3,username=$4,password_ciphertext=$5,last_status='online',last_checked_at=now(),updated_at=now() WHERE id=$1`,id,name,base,username,encrypted)
+	if err!=nil { writeJSON(w,500,map[string]string{"error":"could not update panel connection"}); return }
+	_,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('info','saanei.panel_updated',jsonb_build_object('panel_id',$1,'name',$2))`,id,name)
+	writeJSON(w,200,map[string]any{"id":id,"name":name,"base_url":base,"username":username,"last_status":"online"})
+}
