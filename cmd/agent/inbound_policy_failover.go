@@ -96,8 +96,15 @@ func checkInboundPolicyRouteFailover(payload map[string]any)(map[string]any,erro
   if !ruleExists { if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err} }
   return map[string]any{"health_state":"all_down","active_tunnel_id":activeID,"primary_reachable":false,"backup_reachable":false,"route_action":"fail_closed","primary_recovery_count":0},nil
  }
- if err=runIP("-4","route","replace","default","via",selected.PeerIP,"dev",selected.Interface,"table",table,"proto","186");err!=nil{return nil,err}
- if !ruleExists { if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err} }
+ if !ruleExists {
+  if err=runIP("-4","route","flush","table",table,"proto","186");err!=nil{return nil,err}
+  if err=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");err!=nil{return nil,fmt.Errorf("could not install fail-closed route before restoring fwmark rule: %w",err)}
+  if err=runIP("-4","rule","add","priority",priority,"fwmark",markText+"/0xffffffff","lookup",table);err!=nil{return nil,err}
+ }
+ if err=runIP("-4","route","replace","default","via",selected.PeerIP,"dev",selected.Interface,"table",table,"proto","186");err!=nil {
+  if guardErr:=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");guardErr!=nil{return nil,fmt.Errorf("GRE route switch failed: %v; fail-closed guard also failed: %w",err,guardErr)}
+  return nil,fmt.Errorf("GRE route switch failed; unreachable guard installed: %w",err)
+ }
  state="primary";if selected.TunnelID!=primary.TunnelID{state="backup"}
  return map[string]any{"health_state":state,"active_tunnel_id":selected.TunnelID,"primary_reachable":primaryOK,"backup_reachable":backupOK,"route_action":"switched","primary_recovery_count":nextRecoveryCount},nil
 }
