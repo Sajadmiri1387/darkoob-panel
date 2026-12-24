@@ -5,7 +5,7 @@ type Panel = { id: string; name: string; last_status: string }
 type Inbound = { id: number; remark?: string; protocol?: string; port?: number; enable?: boolean; clients?: any[] }
 
 export default function PartnerProvisioning() {
- const [panels,setPanels]=useState<Panel[]>([])
+ const [panels,setPanels]=useState<Panel[]>([]),[allowance,setAllowance]=useState<any>(null)
  const [panelID,setPanelID]=useState('')
  const [inbounds,setInbounds]=useState<Inbound[]>([])
  const [inboundID,setInboundID]=useState('')
@@ -20,6 +20,7 @@ export default function PartnerProvisioning() {
  const selectedInbound=useMemo(()=>inbounds.find(x=>String(x.id)===inboundID),[inbounds,inboundID])
 
  async function loadPanels(){
+  const me=await fetch('/api/v1/partner/me',{credentials:'include'});if(me.ok){const md=await me.json();setAllowance(md.partner)}
   const r=await fetch('/api/v1/saanei/panels',{credentials:'include'})
   if(!r.ok)throw new Error('پنل سنایی اختصاص‌یافته در دسترس نیست.')
   const d=await r.json();const rows:Panel[]=d.items||[]
@@ -50,6 +51,7 @@ export default function PartnerProvisioning() {
    const lr=await fetch('/api/v1/saanei/panels/'+panelID+'/clients/'+encodeURIComponent(email)+'/links',{credentials:'include'})
    const ld=lr.ok?await lr.json():{links:null}
    setIssued({email,links:ld.links})
+   const me=await fetch('/api/v1/partner/me',{credentials:'include'});if(me.ok){const md=await me.json();setAllowance(md.partner)}
    setMessage('کانفیگ ساخته شد. اطلاعات اشتراک را فقط در اختیار مشتری مربوطه قرار بده.')
   }catch(e){setMessage(e instanceof Error?e.message:'خطای نامشخص')}
   finally{setBusy(false)}
@@ -58,7 +60,7 @@ export default function PartnerProvisioning() {
  const linksText=issued?JSON.stringify(issued.links,null,2):''
  return <section className="dk-surface partner-provisioning">
   <div className="panel-head"><div><h3>صدور کانفیگ مشتری</h3><span>ساخت کاربر روی اینباندهای پنل سنایی اختصاص‌یافته</span></div><KeyRound size={21}/></div>
-  <div className="partner-provisioning-note"><ShieldCheck size={17}/> فقط پنل‌هایی نمایش داده می‌شوند که مدیر به حساب همکاری اختصاص داده است.</div>
+  <div className="partner-provisioning-note"><ShieldCheck size={17}/> فقط پنل‌هایی نمایش داده می‌شوند که مدیر به حساب همکاری اختصاص داده است.</div>{allowance&&<div className="partner-provisioning-summary"><span>سهمیه حجم باقی‌مانده: <b>{Number(allowance.quota_gb)===0?'نامحدود':Math.max(0,Number(allowance.quota_gb)-Number(allowance.used_gb)).toFixed(1)+' GB'}</b></span><span>تعداد کاربر باقی‌مانده: <b>{Number(allowance.user_quota)===0?'نامحدود':Math.max(0,Number(allowance.user_quota)-Number(allowance.used_users))}</b></span></div>}
   <form className="partner-provisioning-form" onSubmit={create}>
    <label>پنل سنایی<select value={panelID} onChange={e=>setPanelID(e.target.value)} required><option value="">انتخاب پنل</option>{panels.map(p=><option key={p.id} value={p.id}>{p.name} · {p.last_status}</option>)}</select></label>
    <label>نوع اینباند / پروتکل<select value={inboundID} onChange={e=>setInboundID(e.target.value)} required><option value="">انتخاب اینباند</option>{inbounds.map(i=><option key={i.id} value={i.id}>{i.remark||('Inbound '+i.id)} · {(i.protocol||'unknown').toUpperCase()} · {i.port}</option>)}</select></label>
