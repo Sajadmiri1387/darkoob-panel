@@ -1452,3 +1452,6 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .saanei-client-manage button{font-size:9px;padding:5px 8px}
 @media(max-width:900px){.saanei-client-create{grid-template-columns:repeat(2,minmax(0,1fr))}.saanei-client-create button{grid-column:1/-1}}
 @media(max-width:520px){.saanei-client-create{grid-template-columns:1fr}}
+
+.saanei-inbound-actions{display:flex;gap:6px;flex-wrap:wrap;margin-inline-start:auto}
+.saanei-inbound-actions button{font-size:9px;padding:5px 8px}
