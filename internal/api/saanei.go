@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strings"
 	"time"
@@ -76,7 +77,8 @@ func normalizeSaaneiURL(raw string) (string, error) {
 }
 
 func newSaaneiHTTPClient() *http.Client {
-	return &http.Client{Timeout: 12*time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, Timeout: 12*time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 3 || len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) { return http.ErrUseLastResponse }
 		return nil
 	}}
@@ -151,7 +153,7 @@ func (s *Server) createSaaneiPanel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) testSaaneiPanel(w http.ResponseWriter, r *http.Request) {
-	if !s.authorizedRead(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
+	if !s.authorizedAdmin(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
 	id:=r.PathValue("id")
 	var base,username string; var encrypted []byte
 	if err:=s.db.QueryRowContext(r.Context(),`SELECT base_url,username,password_ciphertext FROM saanei_panels WHERE id=$1`,id).Scan(&base,&username,&encrypted);err!=nil { writeJSON(w,404,map[string]string{"error":"panel not found"}); return }
