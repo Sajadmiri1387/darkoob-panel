@@ -26,9 +26,7 @@ func managedXrayPolicyObjects(inboundTag string, mark uint32) (map[string]any, m
  if inboundTag == "" || len(inboundTag) > 128 || strings.ContainsAny(inboundTag, "\r\n\x00") {
   return nil, nil, errors.New("inbound tag is invalid")
  }
- table, _, err := inboundPolicyIDs(mark)
- if err != nil { return nil, nil, err }
- _ = table
+ if mark < 0xD000 || mark > 0xD0FF { return nil, nil, errors.New("fwmark is outside Darkoob's reserved range") }
  outboundTag := fmt.Sprintf("darkoob-egress-%04x", mark)
  outbound := map[string]any{
   "tag": outboundTag,
