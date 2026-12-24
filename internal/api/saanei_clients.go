@@ -31,8 +31,10 @@ func saaneiMutationResult(resp *http.Response)error{
  defer resp.Body.Close()
  body,err:=io.ReadAll(io.LimitReader(resp.Body,2<<20));if err!=nil{return errors.New("could not read panel response")}
  if resp.StatusCode<200||resp.StatusCode>=300{return fmt.Errorf("panel API returned HTTP %d; this 3X-UI version may use a different client API",resp.StatusCode)}
+ if len(strings.TrimSpace(string(body)))==0{return nil}
  var envelope saaneiEnvelope
- if json.Unmarshal(body,&envelope)==nil&&!envelope.Success {
+ if err=json.Unmarshal(body,&envelope);err!=nil{return errors.New("panel returned an unrecognized mutation response")}
+ if !envelope.Success {
   if strings.TrimSpace(envelope.Msg)!=""{return fmt.Errorf("panel rejected the operation: %s",strings.TrimSpace(envelope.Msg))}
   return errors.New("panel rejected the operation")
  }
