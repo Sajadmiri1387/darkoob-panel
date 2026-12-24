@@ -9,34 +9,15 @@ import (
  "fmt"
  "io"
  "net/http"
- "strconv"
- "regexp"
  "net/url"
+ "regexp"
+ "strconv"
  "strings"
  "time"
 )
 
+var saaneiClientIdentifierPattern=regexp.MustCompile(`^[A-Za-z0-9._@+-]{1,254}$`)
 
-var saaneiClientIdentifierPattern=regexp.MustCompile(`^[A-Za-z0-9._@+-]{1,254}package api
-
-import (
- "context"
- "crypto/rand"
- "encoding/hex"
- "encoding/json"
- "errors"
- "fmt"
- "io"
- "net/http"
- "strconv"
- "regexp"
- "net/url"
- "strings"
- "time"
-)
-
-
-)
 func validSaaneiClientEmail(value string)bool{return saaneiClientIdentifierPattern.MatchString(strings.TrimSpace(value))}
 
 
