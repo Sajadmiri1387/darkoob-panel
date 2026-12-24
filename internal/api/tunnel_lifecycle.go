@@ -8,8 +8,9 @@ import (
 )
 
 func (s *Server) updateTunnel(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
  id:=strings.TrimSpace(r.PathValue("id"))
+ partnerUser,partnerOK:=s.partnerSession(r)
+ if !s.authorizedAdmin(r) && (!partnerOK || !s.partnerOwnsTunnel(r,partnerUser.ID,id)) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
  var q struct { Name *string `json:"name"`; Config json.RawMessage `json:"config"` }
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,65536)).Decode(&q);err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"});return }
  if q.Name==nil && len(q.Config)==0 { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"no fields to update"});return }
@@ -24,8 +25,9 @@ func (s *Server) updateTunnel(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) deleteTunnel(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedAdmin(r) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
  id:=strings.TrimSpace(r.PathValue("id"))
+ partnerUser,partnerOK:=s.partnerSession(r)
+ if !s.authorizedAdmin(r) && (!partnerOK || !s.partnerOwnsTunnel(r,partnerUser.ID,id)) {writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil {writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var status,engine string
  var localNode sql.NullString
