@@ -79,6 +79,8 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   result["health"]="ok";result["os"]=runtime.GOOS;result["architecture"]=runtime.GOARCH
  case "gre_apply":
   if err:=applyGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_interface_up"}
+ case "gre_verify":
+  if err:=verifyGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="peer_reachable"}
  case "gre_rollback":
   if err:=rollbackGRE(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_interface_removed"}
  default:
@@ -142,6 +144,13 @@ func applyGRE(p map[string]any)error{
  }
  if err=runIP("-4","addr","replace",localTun+"/31","peer",remoteTun+"/32","dev",iface);err!=nil{if created{_=runIP("link","delete",iface)};return err}
  if err=runIP("link","set","dev",iface,"up");err!=nil{if created{_=runIP("link","delete",iface)};return err}
+ return nil
+}
+func verifyGRE(p map[string]any)error{
+ iface,_,_,_,remoteTun,err:=validateGRE(p);if err!=nil{return err}
+ ping,err:=exec.LookPath("ping");if err!=nil{return fmt.Errorf("iputils-ping is not installed")}
+ out,err:=exec.Command(ping,"-4","-c","3","-W","2","-I",iface,remoteTun).CombinedOutput()
+ if err!=nil{return fmt.Errorf("GRE peer health check failed: %s",strings.TrimSpace(string(out)))}
  return nil
 }
 func rollbackGRE(p map[string]any)error{
