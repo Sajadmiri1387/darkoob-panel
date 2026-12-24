@@ -178,7 +178,7 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
   if e.kind=="gre_route_failover_check"{
    var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
-   if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET failover_state='degraded',last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);err!=nil{return err}}
+   if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET failover_state='degraded',primary_reachable=NULL,backup_reachable=NULL,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);err!=nil{return err}}
   }
   if e.kind=="gre_route_apply"||e.kind=="gre_route_remove"{
    var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
