@@ -91,47 +91,48 @@ func saaneiRequest(ctx context.Context, client *http.Client, method, endpoint, c
 	return client.Do(req)
 }
 
-func saaneiLoginAndList(ctx context.Context, baseURL, username, password string) (json.RawMessage, error) {
-	client := newSaaneiHTTPClient()
-	// Current 3X-UI releases issue a session-bound CSRF token before login.
-	// Older releases do not expose this endpoint, so retain legacy compatibility.
-	csrfToken := ""
-	csrfResp, csrfErr := saaneiRequest(ctx, client, http.MethodGet, baseURL+"/csrf-token", "", nil, "")
-	if csrfErr == nil {
-		csrfBody, readErr := io.ReadAll(io.LimitReader(csrfResp.Body, 1<<20))
-		csrfResp.Body.Close()
-		if readErr == nil && csrfResp.StatusCode >= 200 && csrfResp.StatusCode < 300 {
-			var tokenEnvelope saaneiEnvelope
-			if json.Unmarshal(csrfBody, &tokenEnvelope) == nil && tokenEnvelope.Success && len(tokenEnvelope.Obj) > 0 {
-				_ = json.Unmarshal(tokenEnvelope.Obj, &csrfToken)
-			}
-		}
-	}
-	form := url.Values{"username": {username}, "password": {password}}
-	loginURL := baseURL + "/login"
-	resp, err := saaneiRequest(ctx, client, http.MethodPost, loginURL, csrfToken, strings.NewReader(form.Encode()), "application/x-www-form-urlencoded")
-	if err != nil { return nil, fmt.Errorf("could not reach panel: %w", err) }
-	loginBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20)); resp.Body.Close()
-	if readErr != nil { return nil, errors.New("could not read panel login response") }
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 { return nil, fmt.Errorf("panel login returned HTTP %d; current 3X-UI may require a valid CSRF session or two-factor code", resp.StatusCode) }
-	var login saaneiEnvelope
-	if json.Unmarshal(loginBody, &login) == nil && !login.Success {
-		return nil, errors.New("panel rejected the username or password")
-	}
-	listURL := baseURL + "/panel/api/inbounds/list"
-	listResp, err := saaneiRequest(ctx, client, http.MethodGet, listURL, "", nil, "")
-	if err != nil { return nil, fmt.Errorf("could not request inbound list: %w", err) }
-	defer listResp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(listResp.Body, 8<<20))
-	if err != nil { return nil, errors.New("could not read inbound response") }
-	if listResp.StatusCode < 200 || listResp.StatusCode >= 300 { return nil, fmt.Errorf("inbound API returned HTTP %d", listResp.StatusCode) }
-	var envelope saaneiEnvelope
-	if err := json.Unmarshal(body, &envelope); err != nil { return nil, errors.New("panel returned an unrecognized response; check the panel URL and API compatibility") }
-	if !envelope.Success { return nil, errors.New("panel authentication succeeded but inbound API returned an error") }
-	if len(envelope.Obj) == 0 || !json.Valid(envelope.Obj) { return nil, errors.New("panel returned an invalid inbound list") }
-	return envelope.Obj, nil
+func saaneiLogin(ctx context.Context, baseURL, username, password string) (*http.Client,string,error) {
+ client:=newSaaneiHTTPClient()
+ csrfToken:=""
+ csrfResp,csrfErr:=saaneiRequest(ctx,client,http.MethodGet,baseURL+"/csrf-token","",nil,"")
+ if csrfErr==nil {
+  csrfBody,readErr:=io.ReadAll(io.LimitReader(csrfResp.Body,1<<20));csrfResp.Body.Close()
+  if readErr==nil&&csrfResp.StatusCode>=200&&csrfResp.StatusCode<300 {
+   var tokenEnvelope saaneiEnvelope
+   if json.Unmarshal(csrfBody,&tokenEnvelope)==nil&&tokenEnvelope.Success&&len(tokenEnvelope.Obj)>0{_ = json.Unmarshal(tokenEnvelope.Obj,&csrfToken)}
+  }
+ }
+ form:=url.Values{"username":{username},"password":{password}}
+ resp,err:=saaneiRequest(ctx,client,http.MethodPost,baseURL+"/login",csrfToken,strings.NewReader(form.Encode()),"application/x-www-form-urlencoded")
+ if err!=nil{return nil,"",fmt.Errorf("could not reach panel: %w",err)}
+ loginBody,readErr:=io.ReadAll(io.LimitReader(resp.Body,1<<20));resp.Body.Close()
+ if readErr!=nil{return nil,"",errors.New("could not read panel login response")}
+ if resp.StatusCode<200||resp.StatusCode>=300{return nil,"",fmt.Errorf("panel login returned HTTP %d; current 3X-UI may require a valid CSRF session or two-factor code",resp.StatusCode)}
+ var login saaneiEnvelope
+ if json.Unmarshal(loginBody,&login)==nil&&!login.Success{return nil,"",errors.New("panel rejected the username or password")}
+ return client,csrfToken,nil
 }
 
+func saaneiLoginAndList(ctx context.Context, baseURL, username, password string) (json.RawMessage,error) {
+ client,_,err:=saaneiLogin(ctx,baseURL,username,password)
+ if err!=nil{return nil,err}
+ listResp,err:=saaneiRequest(ctx,client,http.MethodGet,baseURL+"/panel/api/inbounds/list","",nil,"")
+ if err!=nil{return nil,fmt.Errorf("could not request inbound list: %w",err)}
+ defer listResp.Body.Close()
+ body,err:=io.ReadAll(io.LimitReader(listResp.Body,8<<20))
+ if err!=nil{return nil,errors.New("could not read inbound response")}
+ if listResp.StatusCode<200||listResp.StatusCode>=300{return nil,fmt.Errorf("inbound API returned HTTP %d",listResp.StatusCode)}
+ var envelope saaneiEnvelope
+ if err=json.Unmarshal(body,&envelope);err!=nil{return nil,errors.New("panel returned an unrecognized response; check the panel URL and API compatibility")}
+ if !envelope.Success{return nil,errors.New("panel authentication succeeded but inbound API returned an error")}
+ if len(envelope.Obj)==0||!json.Valid(envelope.Obj){return nil,errors.New("panel returned an invalid inbound list")}
+ return envelope.Obj,nil
+}
+
+func saaneiJSONRequest(ctx context.Context,client *http.Client,baseURL,path,method,csrf string,payload any)(*http.Response,error){
+ body,err:=json.Marshal(payload);if err!=nil{return nil,err}
+ return saaneiRequest(ctx,client,method,baseURL+path,csrf,strings.NewReader(string(body)),"application/json")
+}
 
 func decodeSaaneiObject(raw json.RawMessage) map[string]json.RawMessage {
 	var fields map[string]json.RawMessage
