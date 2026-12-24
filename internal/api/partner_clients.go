@@ -1,6 +1,6 @@
 package api
 
-import "net/http"
+import ("net/http";"time")
 
 func (s *Server) listPartnerClientAllocations(w http.ResponseWriter,r *http.Request){
  partner,ok:=s.partnerSession(r)
@@ -10,7 +10,7 @@ func (s *Server) listPartnerClientAllocations(w http.ResponseWriter,r *http.Requ
  defer rows.Close()
  items:=make([]map[string]any,0)
  for rows.Next(){
-  var panelID,panelName,email,customerName,gb string;var inboundID int64;var createdAt string
+  var panelID,panelName,email,customerName,gb string;var inboundID int64;var createdAt time.Time
   if err:=rows.Scan(&panelID,&panelName,&email,&customerName,&inboundID,&gb,&createdAt);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not read partner client records"});return}
   items=append(items,map[string]any{"panel_id":panelID,"panel_name":panelName,"email":email,"customer_name":customerName,"inbound_id":inboundID,"allocated_gb":gb,"created_at":createdAt})
  }
