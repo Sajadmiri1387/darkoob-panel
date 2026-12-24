@@ -342,6 +342,10 @@ CREATE TABLE IF NOT EXISTS saanei_inbound_policies (
  UNIQUE(panel_id,inbound_id),
  CHECK((mode='direct' AND primary_tunnel_id IS NULL AND fwmark IS NULL AND backup_tunnel_ids='[]'::jsonb) OR (mode='gre' AND primary_tunnel_id IS NOT NULL AND fwmark IS NOT NULL))
 );
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS health_state TEXT NOT NULL DEFAULT 'unknown';
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_health_check_at TIMESTAMPTZ;
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS next_health_check_at TIMESTAMPTZ NOT NULL DEFAULT now();
 CREATE UNIQUE INDEX IF NOT EXISTS idx_saanei_inbound_policy_node_mark ON saanei_inbound_policies(node_id,fwmark) WHERE fwmark IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_saanei_inbound_policy_panel ON saanei_inbound_policies(panel_id,created_at DESC);
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
