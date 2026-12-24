@@ -128,7 +128,15 @@ CREATE TABLE IF NOT EXISTS tunnel_routes (
  UNIQUE(tunnel_id,node_id,destination_cidr)
 );
 CREATE INDEX IF NOT EXISTS idx_tunnel_routes_tunnel ON tunnel_routes(tunnel_id,created_at DESC);
-DROP INDEX IF EXISTS idx_tunnel_routes_node_cidr;
+DO $
+BEGIN
+ IF EXISTS (
+  SELECT 1 FROM pg_class c JOIN pg_index i ON i.indexrelid=c.oid
+  WHERE c.relname='idx_tunnel_routes_node_cidr' AND i.indisunique
+ ) THEN
+  EXECUTE 'DROP INDEX idx_tunnel_routes_node_cidr';
+ END IF;
+END $;
 CREATE INDEX IF NOT EXISTS idx_tunnel_routes_node_cidr ON tunnel_routes(node_id,destination_cidr);
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS backup_interface TEXT;
