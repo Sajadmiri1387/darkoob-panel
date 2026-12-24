@@ -12,7 +12,7 @@ The Linux Agent now supports a restricted GRE lifecycle:
 6. Only when both probes succeed does the panel mark the tunnel `active`.
 7. If either apply or verification fails, the panel queues `gre_rollback` on both endpoints. Successful cleanup ends in `failed`; an unsuccessful cleanup is marked `degraded`.
 
-The Agent accepts only these enumerated command types; it never executes shell text or arbitrary scripts. GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and the Agent service capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`. The updated installer grants only those capabilities to the dedicated Agent service account. After publishing the Agent release from **Actions → Release Agent → Run workflow** with tag `v0.9.0`, update existing nodes with `sudo bash scripts/update-agent.sh` (or download and run the script from the repository). This updates the binary and service capabilities without re-enrolling the node or changing its stored credential.
+The Agent accepts only these enumerated command types; it never executes shell text or arbitrary scripts. GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and the Agent service capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`. The updated installer grants only those capabilities to the dedicated Agent service account. After publishing the Agent release from **Actions → Release Agent → Run workflow** with tag `v0.10.0`, update existing nodes with `sudo bash scripts/update-agent.sh` (or download and run the script from the repository). This updates the binary and service capabilities without re-enrolling the node or changing its stored credential.
 
 **Network prerequisite:** allow IP protocol 47 (GRE) between the two public IPv4 addresses in both server firewalls and provider/security-group firewalls. Also allow ICMP echo requests/replies through the GRE interface for the initial peer verification. GRE does not use a TCP or UDP port. The configured tunnel addresses are point-to-point; this first adapter does not change the default route or install arbitrary routes.
 
@@ -47,14 +47,28 @@ The pairing flow requires both nodes online, public IPv4 addresses, Agent v0.9.0
 
 Private keys never leave their respective servers and are never written to the panel database or command payloads. The control plane stores only public keys inside the Agent command result records. This first WireGuard adapter does not configure LAN routes or change the default route.
 
-## Remaining adapters
+## TCP Forward — paired TCP relay
+
+The Linux Agent v0.10.0 supports a direct TCP proxy from the Iran node to a service port on the paired outside node:
+
+1. The operator selects an inbound TCP listen port on the Iran node (1024–65535) and a destination service port on the outside node.
+2. The single-use pairing code connects the outside node. The control plane takes the outside node's registered IPv4 address; the destination host is not accepted from the browser.
+3. The panel queues a typed `tcp_forward_apply` command only for the Iran Agent. The Agent binds a TCP listener on `0.0.0.0:<listen_port>` and proxies each accepted stream to `<outside_public_ipv4>:<target_port>`.
+4. The tunnel becomes `active` only after the Agent successfully binds and acknowledges the listener. If the command fails or expires, the panel records `failed`.
+5. The Agent persists the non-secret forward configuration with mode 0600 and restores the listener after restart. A typed `tcp_forward_rollback` command closes the listener; successful acknowledgement finalizes tunnel deletion.
+
+This adapter is a TCP stream proxy, not a network-layer VPN. It does not forward UDP, preserve the original client source IP, configure firewall rules, provide port ranges, or install routes. The Iran-side inbound TCP port must be allowed in the Iran host/provider firewall. The target service port on the outside node must accept connections from the Iran node. The listener deliberately uses unprivileged ports (1024 and above), so the Agent does not need an additional privileged-port capability. A successful listener bind does not guarantee that the outside target application is healthy; verify the target service separately.
+
+The Agent uses only typed commands and fixed Go networking operations; no shell command or user-provided destination hostname is executed.
+
+## Other adapters
 
 | Engine | Planned role | Status |
 | --- | --- | --- |
 | WireGuard | Encrypted two-node IPv4 tunnel | Implemented in Agent v0.9.0; LAN routing and multi-hop are not included |
 | FRP | Reverse TCP/UDP forwarding | Not implemented; disabled in UI and rejected by API |
 | Backhaul | TCP/UDP relay transport | Not implemented; disabled in UI and rejected by API |
-| TCP Forward | Direct TCP port forwarding | Not implemented; disabled in UI and rejected by API |
+| TCP Forward | Iran-side TCP listener relaying to the paired outside node's public IPv4 and selected service port | Implemented in Agent v0.10.0; TCP only, no firewall automation or source-IP preservation |
 | Xray | Proxy/inbound integration | Not implemented |
 | SSH | Restricted diagnostics and maintenance | Not implemented |
 
