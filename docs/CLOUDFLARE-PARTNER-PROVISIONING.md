@@ -46,3 +46,10 @@ New clients provisioned by a partner are recorded in the partner client allocati
 ## Direct inbound studio
 
 The **سازنده هوشمند اینباند** page can ask a connected Saanei/3X-UI panel to scan its built-in REALITY target candidates. The panel performs live TLS feasibility checks and reports TLS 1.3, HTTP/2, X25519, certificate validity and latency; Darkoob ranks feasible candidates first and then by latency. Creating a VLESS + REALITY inbound performs a second live probe of the selected destination, checks for an enabled inbound already using the requested port, requests a fresh X25519 keypair from the panel, and creates the inbound with a random short ID. The private key remains on the Saanei server and only the public key and short ID are returned to Darkoob. This requires a 3X-UI version exposing the documented scanRealityTargets, scanRealityTarget and getNewX25519Cert APIs. Probe latency is measured from the panel server, not from every customer's network.
+
+
+## GRE-routed Reality inbound builder
+
+Saanei panel connections can now be associated with the Darkoob node hosting that panel. The inbound builder offers a GRE mode only when it finds an active GRE tunnel whose **local/Iran endpoint** matches the selected panel's mapped node. In that mode it creates the VLESS + REALITY inbound and requests a route for the operator-supplied IPv4 destination CIDR.
+
+This is a **host-level route**, not an Xray inbound-specific routing policy: traffic from the server to that destination network uses GRE regardless of which inbound originated it. The builder says this explicitly and the API rejects broad/default routes (prefix shorter than /8), including `0.0.0.0/0`. Do not use this as a full-internet egress tunnel or assume per-customer isolation. Use explicit destination ranges and test reachability after the Agent applies the route.
