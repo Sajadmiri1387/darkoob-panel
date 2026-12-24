@@ -111,6 +111,20 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
    if total==2&&succeeded==2{if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='verifying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not activate verified GRE tunnel"});return}}
   }
  }
+ if commandType=="gre_route_apply" || commandType=="gre_route_remove" {
+  var routeMeta struct{RouteID string `json:"route_id"`}
+  _=json.Unmarshal(payload,&routeMeta)
+  if routeMeta.RouteID!="" {
+   if commandType=="gre_route_apply" {
+    state:="failed";if req.Status=="succeeded"{state="active"}
+    if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET status=$2,updated_at=now() WHERE id=$1::uuid AND status='applying'`,routeMeta.RouteID,state);e!=nil{writeJSON(w,500,map[string]string{"error":"could not update route apply state"});return}
+   } else if req.Status=="succeeded" {
+    if _,e:=tx.ExecContext(r.Context(),`DELETE FROM tunnel_routes WHERE id=$1::uuid AND status='removing'`,routeMeta.RouteID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not finalize route removal"});return}
+   } else {
+    if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status='removing'`,routeMeta.RouteID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not mark route removal degraded"});return}
+   }
+  }
+ }
  if meta.TunnelID!="" && commandType=="gre_rollback" {
   var total,done,succeeded,failed int
   if e:=tx.QueryRowContext(r.Context(),`SELECT count(*),count(*) FILTER(WHERE status IN ('succeeded','failed')),count(*) FILTER(WHERE status='succeeded'),count(*) FILTER(WHERE status='failed') FROM node_commands WHERE command_type='gre_rollback' AND payload->>'tunnel_id'=$1`,meta.TunnelID).Scan(&total,&done,&succeeded,&failed);e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify GRE rollback"});return}
@@ -137,6 +151,10 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   _=json.Unmarshal(e.payload,&p);if p.TunnelID==""{continue}
   if e.kind=="gre_apply"||e.kind=="gre_verify"{rollback[p.TunnelID]=p.Interface}
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
+  if e.kind=="gre_route_apply"||e.kind=="gre_route_remove"{
+   var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
+   if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status IN ('applying','removing')`,routeMeta.RouteID);err!=nil{return err}}
+  }
  }
  for tunnelID,iface:=range rollback{
   nodes,queryErr:=tx.QueryContext(ctx,`SELECT node_id FROM tunnel_endpoints WHERE tunnel_id=$1::uuid`,tunnelID);if queryErr!=nil{return queryErr}
