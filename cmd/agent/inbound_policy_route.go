@@ -120,8 +120,7 @@ func applyInboundPolicyRoute(p map[string]any) error {
   if err = runIP("-4", "rule", "add", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table); err != nil { _=removeInboundPolicyLocalState(mark);return err }
  }
  if err = runIP("-4", "route", "replace", "default", "via", peer, "dev", iface, "table", table, "proto", "186"); err != nil {
-  if !ruleExists { _ = runIP("-4", "rule", "del", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table) }
-  _=removeInboundPolicyLocalState(mark)
+  if !ruleExists { _ = runIP("-4", "rule", "del", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table);_=removeInboundPolicyLocalState(mark) } else if guardErr:=runIP("-4","route","replace","unreachable","default","table",table,"proto","186");guardErr!=nil{return fmt.Errorf("route apply failed and fail-closed guard could not be installed: %v; guard error: %w",err,guardErr)}
   return err
  }
  return nil
