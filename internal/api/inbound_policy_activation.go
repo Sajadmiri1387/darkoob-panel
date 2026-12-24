@@ -39,7 +39,7 @@ func (s *Server) applyInboundPolicy(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) processInboundPolicyCommandAck(ctx context.Context,tx *sql.Tx,nodeID,commandType,status string,payload,result []byte) error {
- var meta struct{PolicyID string `json:"policy_id"`}
+ var meta struct{PolicyID string `json:"policy_id"`;DeletePolicy bool `json:"delete_policy"`}
  if json.Unmarshal(payload,&meta)!=nil||strings.TrimSpace(meta.PolicyID)=="" { return errors.New("inbound policy command is missing policy_id") }
  switch commandType {
  case "inbound_policy_route_apply":
@@ -50,6 +50,7 @@ func (s *Server) processInboundPolicyCommandAck(ctx context.Context,tx *sql.Tx,n
   _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state='failed',agent_status='failed',xray_status='not_applied',last_error=$3,updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='applying'`,meta.PolicyID,nodeID,inboundPolicyError(result))
   return err
  case "inbound_policy_route_remove":
+  if status=="succeeded"&&meta.DeletePolicy { _,err:=tx.ExecContext(ctx,"DELETE FROM saanei_inbound_policies WHERE id=$1::uuid AND node_id=$2 AND state='removing'",meta.PolicyID,nodeID);return err }
   next:="degraded";agentState:="remove_failed";if status=="succeeded"{next="failed";agentState="removed"}
   _,err:=tx.ExecContext(ctx,`UPDATE saanei_inbound_policies SET state=$3,agent_status=$4,last_error=CASE WHEN $3='failed' THEN '' ELSE 'Agent could not confirm route cleanup' END,updated_at=now() WHERE id=$1::uuid AND node_id=$2 AND state='removing'`,meta.PolicyID,nodeID,next,agentState)
   return err
