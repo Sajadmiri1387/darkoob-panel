@@ -91,3 +91,21 @@ CREATE TABLE IF NOT EXISTS tunnel_pairings (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_tunnel_pairings_expiry ON tunnel_pairings(expires_at);
+
+
+-- Authenticated, expiring, typed command queue for enrolled Agents.
+CREATE TABLE IF NOT EXISTS node_commands (
+ id BIGSERIAL PRIMARY KEY,
+ node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+ command_type TEXT NOT NULL CHECK (command_type IN ('health_probe')),
+ payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+ status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','leased','succeeded','failed','expired')),
+ lease_token_hash TEXT,
+ leased_at TIMESTAMPTZ,
+ expires_at TIMESTAMPTZ NOT NULL,
+ result JSONB NOT NULL DEFAULT '{}'::jsonb,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ completed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_node_commands_poll ON node_commands(node_id,status,id);
+CREATE INDEX IF NOT EXISTS idx_node_commands_expiry ON node_commands(expires_at);
