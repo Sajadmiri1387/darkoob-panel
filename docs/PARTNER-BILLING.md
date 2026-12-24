@@ -33,4 +33,4 @@ Customer records with sales history cannot be deleted. Partners can filter their
 
 Administrators can add or subtract credit with a required description. A debit that would make the balance negative is rejected. Initial credit and subsequent edits through the partner profile editor are also written to the ledger. Partner ledger entries include wallet and commission deltas plus the resulting balances.
 
-The current implementation records commission accrual, but does not yet include commission withdrawal/payout, recurring customer subscriptions, automated payment collection, invoices or tax documents. Sales are recorded as paid transactions by the partner; payment settlement outside Darkoob is not independently verified.
+Administrators can record commission payouts after making an external transfer; the operation debits the commission balance and adds a ledger entry. Darkoob does not initiate or verify the bank transfer itself. Recurring customer subscriptions, automated payment collection, invoices and tax documents are not yet implemented. Sales are recorded as paid transactions by the partner; payment settlement outside Darkoob is not independently verified.
