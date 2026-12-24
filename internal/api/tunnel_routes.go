@@ -6,12 +6,19 @@ import (
  "encoding/json"
  "net"
  "net/http"
+ "strconv"
  "strings"
  "time"
 )
 
 type greRouteRequest struct { DestinationCIDR string `json:"destination_cidr"`; BackupTunnelID string `json:"backup_tunnel_id"` }
 
+func agentVersionAtLeast(current,required string)bool{
+ parse:=func(v string)[]int{parts:=strings.Split(strings.SplitN(strings.TrimSpace(v),"-",2)[0],".");out:=make([]int,len(parts));for i,p:=range parts{n,err:=strconv.Atoi(p);if err!=nil{return nil};out[i]=n};return out}
+ a,b:=parse(current),parse(required);if len(a)==0||len(b)==0{return false}
+ for i:=0;i<len(a)&&i<len(b);i++{if a[i]>b[i]{return true};if a[i]<b[i]{return false}}
+ return len(a)>=len(b)
+}
 func normalizeIPv4CIDR(raw string)(string,bool){
  ip,network,err:=net.ParseCIDR(strings.TrimSpace(raw))
  if err!=nil||ip.To4()==nil||network==nil{return "",false}
@@ -46,11 +53,11 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  cidr,ok:=normalizeIPv4CIDR(q.DestinationCIDR)
  if !ok{writeJSON(w,400,map[string]string{"error":"یک شبکه IPv4 معتبر وارد کن؛ مسیر پیش‌فرض 0.0.0.0/0 عمداً مجاز نیست."});return}
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
- var engine,status,localNode,remoteNode string
+ var engine,status,localNode,remoteNode,localAgentVersion string
  var cfgRaw []byte
  var localOnline,remoteOnline bool
  err=tx.QueryRowContext(r.Context(),`SELECT t.engine,t.status,local_ep.node_id,remote_ep.node_id,t.config,
- local_n.status='online' AND local_n.last_seen_at>now()-interval '90 seconds',
+ COALESCE(local_n.agent_version,''),local_n.status='online' AND local_n.last_seen_at>now()-interval '90 seconds',
  remote_n.status='online' AND remote_n.last_seen_at>now()-interval '90 seconds'
  FROM tunnels t
  JOIN tunnel_endpoints local_ep ON local_ep.tunnel_id=t.id AND local_ep.side='local'
@@ -58,11 +65,12 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  JOIN tunnel_endpoints remote_ep ON remote_ep.tunnel_id=t.id AND remote_ep.side='remote'
  JOIN nodes remote_n ON remote_n.id=remote_ep.node_id
  WHERE t.id=$1::uuid
- FOR UPDATE OF t`,tunnelID).Scan(&engine,&status,&localNode,&remoteNode,&cfgRaw,&localOnline,&remoteOnline)
+ FOR UPDATE OF t`,tunnelID).Scan(&engine,&status,&localNode,&remoteNode,&cfgRaw,&localAgentVersion,&localOnline,&remoteOnline)
  if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"tunnel not found or not paired"});return}
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect tunnel"});return}
  if engine!="gre"||status!="active"{writeJSON(w,409,map[string]string{"error":"فقط تونل GRE فعال امکان دریافت Route دارد."});return}
  if !localOnline||!remoteOnline{writeJSON(w,409,map[string]string{"error":"Agent هر دو سرور باید آنلاین باشند."});return}
+ if !agentVersionAtLeast(localAgentVersion,"0.7.0"){writeJSON(w,409,map[string]string{"error":"برای مدیریت Route و Failover، Agent سرور ایران باید به نسخه 0.7.0 یا جدیدتر به‌روزرسانی شود."});return}
  var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
  if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.RemoteTunnelIP)==nil||net.ParseIP(cfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"GRE peer address is missing or invalid"});return}
  iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")[:8]
@@ -121,8 +129,9 @@ func (s *Server) queueDueGREFailoverChecks(ctx context.Context,nodeID string)err
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  rows,err:=tx.QueryContext(ctx,`SELECT r.id::text,r.tunnel_id::text,r.destination_cidr::text,host(r.peer_ip),
  COALESCE(r.backup_tunnel_id::text,''),COALESCE(r.backup_interface,''),COALESCE(host(r.backup_peer_ip),''),
- COALESCE(r.active_tunnel_id::text,r.tunnel_id::text)
+ COALESCE(r.active_tunnel_id::text,r.tunnel_id::text),COALESCE(n.agent_version,'')
  FROM tunnel_routes r
+ JOIN nodes n ON n.id=r.node_id
  JOIN tunnels primary_t ON primary_t.id=r.tunnel_id
  JOIN tunnels backup_t ON backup_t.id=r.backup_tunnel_id
  WHERE r.node_id=$1 AND r.status='active' AND r.backup_tunnel_id IS NOT NULL
@@ -132,11 +141,12 @@ func (s *Server) queueDueGREFailoverChecks(ctx context.Context,nodeID string)err
    AND c.payload->>'route_id'=r.id::text AND c.status IN ('queued','leased'))
  ORDER BY r.next_check_at LIMIT 10 FOR UPDATE OF r SKIP LOCKED`,nodeID)
  if err!=nil{return err}
- type routeCheck struct{route,tunnel,cidr,peer,backup,backupIface,backupPeer,active string}
+ type routeCheck struct{route,tunnel,cidr,peer,backup,backupIface,backupPeer,active,agentVersion string}
  checks:=make([]routeCheck,0)
- for rows.Next(){var v routeCheck;if err=rows.Scan(&v.route,&v.tunnel,&v.cidr,&v.peer,&v.backup,&v.backupIface,&v.backupPeer,&v.active);err!=nil{rows.Close();return err};checks=append(checks,v)}
+ for rows.Next(){var v routeCheck;if err=rows.Scan(&v.route,&v.tunnel,&v.cidr,&v.peer,&v.backup,&v.backupIface,&v.backupPeer,&v.active,&v.agentVersion);err!=nil{rows.Close();return err};checks=append(checks,v)}
  if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
  for _,v:=range checks{
+  if !agentVersionAtLeast(v.agentVersion,"0.7.0"){if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET next_check_at=now()+interval '5 minutes',failover_state='degraded' WHERE id=$1::uuid`,v.route);err!=nil{return err};continue}
   payload,_:=json.Marshal(map[string]string{"route_id":v.route,"tunnel_id":v.tunnel,"destination_cidr":v.cidr,"peer_ip":v.peer,
    "interface":"dkgre"+strings.ReplaceAll(v.tunnel,"-","")[:8],"backup_tunnel_id":v.backup,"backup_interface":v.backupIface,
    "backup_peer_ip":v.backupPeer,"active_tunnel_id":v.active})
