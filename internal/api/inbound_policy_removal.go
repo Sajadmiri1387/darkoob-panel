@@ -6,7 +6,6 @@ import (
  "database/sql"
  "errors"
  "net/http"
- "time"
 )
 
 func (s *Server) processNextInboundPolicyRemoval(ctx context.Context) error {
