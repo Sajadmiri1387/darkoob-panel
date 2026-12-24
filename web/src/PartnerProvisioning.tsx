@@ -46,7 +46,7 @@ export default function PartnerProvisioning() {
    const slug=customer.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,32)||'customer'
    const email=slug+'-'+Date.now().toString(36)+'@darkoob.local'
    const expiryTime=Date.now()+Number(days)*86400000
-   const r=await fetch('/api/v1/saanei/panels/'+panelID+'/clients',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({inbound_id:Number(inboundID),email,expiry_time:expiryTime,total_gb:Number(gb),limit_ip:Number(limitIP),flow})})
+   const r=await fetch('/api/v1/saanei/panels/'+panelID+'/clients',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({inbound_id:Number(inboundID),email,comment:customer.trim(),expiry_time:expiryTime,total_gb:Number(gb),limit_ip:Number(limitIP),flow})})
    const d=await r.json();if(!r.ok)throw new Error(d.error||'ساخت کانفیگ ناموفق بود.')
    const lr=await fetch('/api/v1/saanei/panels/'+panelID+'/clients/'+encodeURIComponent(email)+'/links',{credentials:'include'})
    const ld=lr.ok?await lr.json():{links:null}
