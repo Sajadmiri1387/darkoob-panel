@@ -111,6 +111,19 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
    if total==2&&succeeded==2{if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='active',updated_at=now() WHERE id=$1::uuid AND status='verifying'`,meta.TunnelID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not activate verified GRE tunnel"});return}}
   }
  }
+ if commandType=="gre_route_failover_check" {
+  var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(payload,&routeMeta)
+  if routeMeta.RouteID!="" {
+   if req.Status=="failed" {
+    if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET failover_state='degraded',last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);e!=nil{writeJSON(w,500,map[string]string{"error":"could not record GRE failover check failure"});return}
+   } else {
+    var result struct{ActiveTunnelID string `json:"active_tunnel_id"`;State string `json:"failover_state"`}
+    if json.Unmarshal(req.Result,&result)!=nil{writeJSON(w,400,map[string]string{"error":"invalid GRE failover result"});return}
+    if result.State!="primary"&&result.State!="backup"&&result.State!="both_down"{result.State="degraded"}
+    if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnel_routes SET active_tunnel_id=NULLIF($2,'')::uuid,failover_state=$3,last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID,result.ActiveTunnelID,result.State);e!=nil{writeJSON(w,500,map[string]string{"error":"could not save GRE failover state"});return}
+   }
+  }
+ }
  if commandType=="gre_route_apply" || commandType=="gre_route_remove" {
   var routeMeta struct{RouteID string `json:"route_id"`}
   _=json.Unmarshal(payload,&routeMeta)
@@ -151,6 +164,10 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   _=json.Unmarshal(e.payload,&p);if p.TunnelID==""{continue}
   if e.kind=="gre_apply"||e.kind=="gre_verify"{rollback[p.TunnelID]=p.Interface}
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
+  if e.kind=="gre_route_failover_check"{
+   var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
+   if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET failover_state='degraded',last_check_at=now(),next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid AND status='active'`,routeMeta.RouteID);err!=nil{return err}}
+  }
   if e.kind=="gre_route_apply"||e.kind=="gre_route_remove"{
    var routeMeta struct{RouteID string `json:"route_id"`};_=json.Unmarshal(e.payload,&routeMeta)
    if routeMeta.RouteID!=""{if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET status='degraded',updated_at=now() WHERE id=$1::uuid AND status IN ('applying','removing')`,routeMeta.RouteID);err!=nil{return err}}
