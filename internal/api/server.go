@@ -129,6 +129,7 @@ func (s *Server) heartbeat(w http.ResponseWriter,r *http.Request) {
  count,_:=result.RowsAffected();if count==0{writeJSON(w,http.StatusForbidden,map[string]string{"error":"credential does not belong to this node"});return}
  _,err=s.db.ExecContext(r.Context(),`INSERT INTO node_metrics(node_id,cpu_percent,memory_total_bytes,memory_used_bytes,network_rx_bytes,network_tx_bytes,recorded_at) VALUES($1,$2,$3,$4,$5,$6,now())`,n.ID,n.CPUPercent,n.MemoryTotal,n.MemoryUsed,n.NetworkRX,n.NetworkTX)
  if err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not save node telemetry"});return}
+ if err=s.expireTunnelCommands(r.Context());err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not reconcile expired Agent commands"});return}
  if err=s.queueDueGREFailoverChecks(r.Context(),n.ID);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not schedule GRE failover check"});return}
  writeJSON(w,http.StatusAccepted,map[string]string{"status":"accepted"})
 }
