@@ -14,7 +14,7 @@ The Linux Agent now supports a restricted GRE lifecycle:
 
 The Agent accepts only these enumerated command types; it never executes shell text or arbitrary scripts. GRE requires Linux, IPv4 public addresses, `iproute2`, `iputils-ping`, and the Agent service capabilities `CAP_NET_ADMIN` and `CAP_NET_RAW`. The updated installer grants only those capabilities to the dedicated Agent service account.
 
-**Network prerequisite:** allow IP protocol 47 (GRE) between the two public IPv4 addresses in both server firewalls and provider/security-group firewalls. GRE does not use a TCP or UDP port. The configured tunnel addresses are point-to-point; this first adapter does not change the default route or install arbitrary routes.
+**Network prerequisite:** allow IP protocol 47 (GRE) between the two public IPv4 addresses in both server firewalls and provider/security-group firewalls. Also allow ICMP echo requests/replies through the GRE interface for the initial peer verification. GRE does not use a TCP or UDP port. The configured tunnel addresses are point-to-point; this first adapter does not change the default route or install arbitrary routes.
 
 An `active` GRE state means both interfaces are up and both peer probes passed at activation time. It does not imply that a default route or application traffic has been redirected.
 
