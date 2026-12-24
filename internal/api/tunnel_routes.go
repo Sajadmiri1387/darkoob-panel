@@ -32,13 +32,15 @@ func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
  tunnelID:=strings.TrimSpace(r.PathValue("id"))
  var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnels WHERE id=$1::uuid)`,tunnelID).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"tunnel not found"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,destination_cidr::text,host(peer_ip),status,COALESCE(backup_tunnel_id::text,''),COALESCE(active_tunnel_id::text,''),failover_state,created_at,updated_at FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,destination_cidr::text,host(peer_ip),status,COALESCE(backup_tunnel_id::text,''),COALESCE(active_tunnel_id::text,''),failover_state,primary_reachable,backup_reachable,last_check_at,created_at,updated_at FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load tunnel routes"});return}
  defer rows.Close()
  items:=make([]map[string]any,0)
- for rows.Next(){var id,node,cidr,peer,status,backupID,activeID,failoverState string;var created,updated time.Time
-  if err=rows.Scan(&id,&node,&cidr,&peer,&status,&backupID,&activeID,&failoverState,&created,&updated);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnel routes"});return}
-  items=append(items,map[string]any{"id":id,"node_id":node,"destination_cidr":cidr,"peer_ip":peer,"status":status,"backup_tunnel_id":backupID,"active_tunnel_id":activeID,"failover_state":failoverState,"created_at":created,"updated_at":updated})
+ for rows.Next(){var id,node,cidr,peer,status,backupID,activeID,failoverState string;var primaryReach,backupReach sql.NullBool;var lastCheck sql.NullTime;var created,updated time.Time
+  if err=rows.Scan(&id,&node,&cidr,&peer,&status,&backupID,&activeID,&failoverState,&primaryReach,&backupReach,&lastCheck,&created,&updated);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnel routes"});return}
+  var primaryValue,backupValue,lastCheckValue any
+  if primaryReach.Valid{primaryValue=primaryReach.Bool};if backupReach.Valid{backupValue=backupReach.Bool};if lastCheck.Valid{lastCheckValue=lastCheck.Time}
+  items=append(items,map[string]any{"id":id,"node_id":node,"destination_cidr":cidr,"peer_ip":peer,"status":status,"backup_tunnel_id":backupID,"active_tunnel_id":activeID,"failover_state":failoverState,"primary_reachable":primaryValue,"backup_reachable":backupValue,"last_check_at":lastCheckValue,"created_at":created,"updated_at":updated})
  }
  if err=rows.Err();err!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnel routes"});return}
  writeJSON(w,200,map[string]any{"items":items})
