@@ -10,6 +10,7 @@ import (
 )
 
 func (s *Server) processNextInboundPolicyRemoval(ctx context.Context) error {
+ if _,err:=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET xray_status='remove_queued',updated_at=now() WHERE state='removing' AND agent_status='installed' AND xray_status='removing' AND updated_at<now()-interval '5 minutes'`);err!=nil{return err}
  var id,panelID,inboundTag string;var mark int64
  err:=s.db.QueryRowContext(ctx,`WITH candidate AS (
   SELECT id FROM saanei_inbound_policies WHERE state='removing' AND agent_status='installed' AND xray_status='remove_queued'
