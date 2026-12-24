@@ -27,8 +27,8 @@ func buildRealityInboundPayload(q realityInboundInput,privateKey,shortID string)
  if q.Remark==""||len([]rune(q.Remark))>120{return nil,errors.New("inbound remark is required and must be at most 120 characters")}
  if q.Port<1||q.Port>65535{return nil,errors.New("inbound port must be between 1 and 65535")}
  host,destPort,err:=net.SplitHostPort(q.Dest)
- if err!=nil||net.ParseIP(host)==nil&&(!strings.Contains(host,".")||strings.ContainsAny(host," /\\t"))||destPort!="443"{return nil,errors.New("REALITY destination must be a hostname or IP on port 443")}
- if q.ServerName==""||strings.ContainsAny(q.ServerName," /\\t:")||net.ParseIP(q.ServerName)==nil&&!strings.Contains(q.ServerName,"."){return nil,errors.New("a valid SNI hostname is required")}
+ if err!=nil||net.ParseIP(host)==nil&&(!strings.Contains(host,".")||strings.ContainsAny(host," /\t"))||destPort!="443"{return nil,errors.New("REALITY destination must be a hostname or IP on port 443")}
+ if q.ServerName==""||strings.ContainsAny(q.ServerName," /\t:")||net.ParseIP(q.ServerName)==nil&&!strings.Contains(q.ServerName,"."){return nil,errors.New("a valid SNI hostname is required")}
  if !strings.EqualFold(host,q.ServerName){return nil,errors.New("SNI must match the REALITY destination hostname")}
  if strings.TrimSpace(privateKey)==""||len(shortID)!=16{return nil,errors.New("generated REALITY key material is invalid")}
  settings,_:=json.Marshal(map[string]any{"clients":[]any{},"decryption":"none","encryption":"none"})
