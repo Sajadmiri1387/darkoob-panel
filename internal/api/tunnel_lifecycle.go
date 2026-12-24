@@ -30,19 +30,19 @@ func (s *Server) deleteTunnel(w http.ResponseWriter,r *http.Request) {
  var status,engine string
  var localNode sql.NullString
  if err=tx.QueryRowContext(r.Context(),`SELECT status,engine,(SELECT node_id FROM tunnel_endpoints WHERE tunnel_id=tunnels.id AND side='local' LIMIT 1) FROM tunnels WHERE id=$1::uuid FOR UPDATE`,id).Scan(&status,&engine,&localNode);err!=nil {if err==sql.ErrNoRows{writeJSON(w,http.StatusNotFound,map[string]string{"error":"tunnel not found"})}else{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid tunnel id"})};return}
- if status=="draft"||status=="awaiting_pair"||status=="paired"||status=="failed" {
+ if status=="draft"||status=="awaiting_pair"||status=="paired" {
   if _,err=tx.ExecContext(r.Context(),`DELETE FROM tunnels WHERE id=$1::uuid`,id);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not delete tunnel"});return}
   _,_=tx.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('warning','tunnel.deleted',jsonb_build_object('tunnel_id',$1,'engine',$2))`,id,engine)
   if err=tx.Commit();err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"commit failed"});return}
   w.WriteHeader(http.StatusNoContent);return
  }
- if engine!="tcp-forward"||status!="active"||!localNode.Valid {
+ if engine!="tcp-forward"||(status!="active"&&status!="failed"&&status!="degraded")||!localNode.Valid {
   writeJSON(w,http.StatusConflict,map[string]string{"error":"this tunnel cannot be removed automatically in its current state"});return
  }
  forwardID:="dktf"+strings.ReplaceAll(id,"-","")[:8]
  payload,_:=json.Marshal(map[string]string{"tunnel_id":id,"forward_id":forwardID})
  if _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'tcp_forward_rollback',$2::jsonb,'queued',now()+interval '3 minutes')`,localNode.String,string(payload));err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not queue TCP Forward removal"});return}
- if _,err=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='removing',updated_at=now() WHERE id=$1::uuid AND status='active'`,id);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not mark TCP Forward for removal"});return}
+ if _,err=tx.ExecContext(r.Context(),`UPDATE tunnels SET status='removing',updated_at=now() WHERE id=$1::uuid AND status IN ('active','failed','degraded')`,id);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not mark TCP Forward for removal"});return}
  if err=tx.Commit();err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"commit failed"});return}
  writeJSON(w,http.StatusAccepted,map[string]any{"id":id,"status":"removing","message":"TCP Forward removal command queued on the Iran node."})
 }
