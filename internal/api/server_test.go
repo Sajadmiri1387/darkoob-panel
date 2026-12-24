@@ -22,6 +22,9 @@ func TestProtectedRoutesRejectMissingToken(t *testing.T) {
 		{http.MethodPatch, "/api/v1/tunnels/00000000-0000-0000-0000-000000000001"},
 		{http.MethodDelete, "/api/v1/tunnels/00000000-0000-0000-0000-000000000001"},
 		{http.MethodPost, "/api/v1/agent/heartbeat"},
+		{http.MethodGet, "/api/v1/agent/commands?node_id=node-1"},
+		{http.MethodPost, "/api/v1/agent/commands/1/ack?node_id=node-1"},
+		{http.MethodPost, "/api/v1/nodes/node-1/commands"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, nil)
