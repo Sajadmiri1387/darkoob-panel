@@ -61,7 +61,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$TMP/darkoob-panel-server"
 echo "[دارکوب] ساخت داشبورد..."
 DEPLOYED=1
 cd "$APP/web"
-npm ci --no-audit --no-fund
+npm install --no-audit --no-fund
 npm run build
 [[ -s "$APP/web/dist/index.html" ]] || fail "ساخت داشبورد کامل نشد."
 
