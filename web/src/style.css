@@ -1620,3 +1620,75 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .saanei-policy-fields select[multiple]{min-height:74px}
 .saanei-policy-fields button{min-height:38px;white-space:nowrap}
 @media(max-width:640px){.saanei-policy-fields{grid-template-columns:1fr}.saanei-policy-editor{padding:11px}}
+
+
+/* Darkoob brand restoration + refined control-room polish */
+.ref-brand{
+  justify-content:center!important;
+  min-height:82px!important;
+  height:auto!important;
+  padding:12px 10px 16px!important;
+  margin:0 0 16px!important;
+  border-bottom:1px solid rgba(126,177,181,.16)!important;
+  background:linear-gradient(180deg,rgba(89,210,198,.045),transparent)!important;
+}
+.ref-brand img{
+  display:block!important;
+  width:min(194px,100%)!important;
+  height:66px!important;
+  max-width:100%!important;
+  object-fit:contain!important;
+  object-position:center!important;
+  filter:drop-shadow(0 5px 16px rgba(0,0,0,.24));
+  transition:filter .22s ease,transform .22s ease;
+}
+.ref-brand img:hover{filter:drop-shadow(0 7px 20px rgba(89,210,198,.16));transform:translateY(-1px)}
+.ref-rail nav{gap:6px!important}
+.ref-rail nav button{
+  position:relative;
+  min-height:47px!important;
+  border-radius:12px!important;
+  transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease!important;
+}
+.ref-rail nav button:hover:not(.active){transform:translateX(-2px);border-color:rgba(89,210,198,.12)!important}
+.ref-rail nav button.active{box-shadow:inset -3px 0 0 var(--accent),0 7px 20px rgba(0,0,0,.12)!important}
+.ops-header.ref-header{
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.ref-top-actions{gap:12px!important}
+.ref-search{transition:border-color .2s ease,background .2s ease}
+.ref-search:hover{border-color:rgba(89,210,198,.35)!important;background:rgba(89,210,198,.09)!important}
+.ops-content{animation:darkoob-page-enter .28s ease both}
+@keyframes darkoob-page-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.dk-page-title{margin-bottom:22px!important}
+.dk-page-title h2{letter-spacing:-.35px}
+.dk-page-title>div>span{letter-spacing:1.15px;color:var(--accent-soft)!important}
+.stat,.topology-panel,.traffic-panel,.account-panel,.plans,.settings-panel,.users-panel,.event-panel,.node-wrap,.tunnel-item,.dk-surface{
+  transition:border-color .2s ease,box-shadow .2s ease,transform .2s ease;
+}
+.stat:hover,.topology-panel:hover,.traffic-panel:hover,.account-panel:hover,.plans:hover,.settings-panel:hover,.users-panel:hover,.event-panel:hover,.node-wrap:hover,.tunnel-item:hover{
+  border-color:rgba(89,210,198,.24)!important;
+  box-shadow:0 16px 38px rgba(0,0,0,.22)!important;
+}
+.ops-app button{ -webkit-tap-highlight-color:transparent }
+.ops-app button:focus-visible,.ops-app input:focus-visible,.ops-app select:focus-visible,.ops-app textarea:focus-visible{
+  outline:2px solid rgba(89,210,198,.72)!important;
+  outline-offset:2px!important;
+}
+.ops-footer{backdrop-filter:blur(12px)}
+@media(max-width:900px){
+  .ref-brand{min-height:74px!important;padding:9px 8px 13px!important}
+  .ref-brand img{width:min(180px,100%)!important;height:58px!important}
+  .ref-rail nav button:hover:not(.active){transform:none}
+  .ops-content{animation:none}
+}
+@media(max-width:560px){
+  .ref-brand img{width:min(172px,100%)!important;height:56px!important}
+  .dk-page-title{margin-bottom:16px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .ops-content,.ref-brand img,.ref-rail nav button,.stat,.topology-panel,.traffic-panel,.account-panel,.plans,.settings-panel,.users-panel,.event-panel,.node-wrap,.tunnel-item{
+    animation:none!important;transition:none!important;
+  }
+}
