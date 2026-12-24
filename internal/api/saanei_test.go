@@ -61,3 +61,14 @@ func TestSaaneiLoginRetainsSessionCookie(t *testing.T) {
 	if err := json.Unmarshal(obj,&items); err != nil { t.Fatal(err) }
 	if len(items)!=1 || items[0]["id"]!=float64(7) { t.Fatalf("unexpected inbound payload: %s",obj) }
 }
+
+func TestSanitizeSaaneiInboundsRedactsClientSecrets(t *testing.T) {
+	input := json.RawMessage(`[{"id":9,"remark":"public","port":443,"protocol":"vless","settings":{"clients":[{"email":"client@example.test","enable":true,"id":"private-uuid","password":"private-password","flow":"xtls-rprx-vision"}]},"streamSettings":{"tlsSettings":{"privateKey":"private-key"}}}]`)
+	output, err := sanitizeSaaneiInbounds(input)
+	if err != nil { t.Fatal(err) }
+	text := string(output)
+	for _, secret := range []string{"private-uuid","private-password","private-key","xtls-rprx-vision","streamSettings","settings"} {
+		if strings.Contains(text, secret) { t.Errorf("sanitized response leaked %q: %s",secret,text) }
+	}
+	if !strings.Contains(text,"client@example.test") { t.Fatalf("client email missing from safe projection: %s",text) }
+}
