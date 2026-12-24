@@ -15,16 +15,17 @@ func (s *Server) applyInboundPolicy(w http.ResponseWriter,r *http.Request) {
  panelID:=strings.TrimSpace(r.PathValue("id"));inboundID:=strings.TrimSpace(r.PathValue("inboundID"))
  if !parsePolicyInboundID(inboundID) { writeJSON(w,400,map[string]string{"error":"inbound ID must be a positive integer"});return }
  if u,ok:=s.partnerSession(r);ok&&!s.partnerHasResource(r,u.ID,"saanei_panel",panelID) { writeJSON(w,403,map[string]string{"error":"panel is not assigned to your account"});return }
- var policyID,nodeID,mode,tag,tunnelID string;var mark sql.NullInt64
- if err:=s.db.QueryRowContext(r.Context(),`SELECT id::text,node_id,mode,inbound_tag,COALESCE(primary_tunnel_id::text,''),fwmark FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2`,panelID,inboundID).Scan(&policyID,&nodeID,&mode,&tag,&tunnelID,&mark);err!=nil { writeJSON(w,404,map[string]string{"error":"inbound policy draft not found"});return }
+ var policyID,nodeID,mode,tag,tunnelID string;var mark sql.NullInt64;var backupJSON []byte
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT id::text,node_id,mode,inbound_tag,COALESCE(primary_tunnel_id::text,''),fwmark,backup_tunnel_ids FROM saanei_inbound_policies WHERE panel_id=$1::uuid AND inbound_id=$2`,panelID,inboundID).Scan(&policyID,&nodeID,&mode,&tag,&tunnelID,&mark,&backupJSON);err!=nil { writeJSON(w,404,map[string]string{"error":"inbound policy draft not found"});return }
  if mode=="direct" {
-  _,err:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='active',xray_status='direct',agent_status='not_required',last_error='',updated_at=now() WHERE id=$1::uuid AND state IN ('draft','failed')`,policyID)
-  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not activate direct policy"});return }
+  res,err:=s.db.ExecContext(r.Context(),`UPDATE saanei_inbound_policies SET state='active',xray_status='direct',agent_status='not_required',last_error='',updated_at=now() WHERE id=$1::uuid AND state IN ('draft','failed')`,policyID)
+  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not activate direct policy"});return };affected,_:=res.RowsAffected();if affected==0{writeJSON(w,409,map[string]string{"error":"policy is not in an editable draft state"});return }
   writeJSON(w,200,map[string]any{"id":policyID,"state":"active","mode":"direct","message":"Direct uses the node's normal routing table; no Xray or Agent route mutation was required."});return
  }
  if mode!="gre"||!mark.Valid||tunnelID=="" { writeJSON(w,409,map[string]string{"error":"GRE policy draft is incomplete"});return }
  ctx,cancel:=context.WithTimeout(r.Context(),15*time.Second);defer cancel()
  tunnel,err:=s.resolvePolicyTunnel(ctx,tunnelID,nodeID);if err!=nil { writeJSON(w,409,map[string]string{"error":err.Error()});return }
+ var backups []string;if json.Unmarshal(backupJSON,&backups)!=nil||len(backups)>3{writeJSON(w,409,map[string]string{"error":"backup tunnel configuration is invalid"});return};seenBackups:=map[string]bool{tunnelID:true};for _,backupID:=range backups{if backupID==""||seenBackups[backupID]{writeJSON(w,409,map[string]string{"error":"backup tunnel list contains duplicates"});return};seenBackups[backupID]=true;if _,e:=s.resolvePolicyTunnel(ctx,backupID,nodeID);e!=nil{writeJSON(w,409,map[string]string{"error":"backup GRE tunnel is no longer ready: "+e.Error()});return}}
  var online bool;var version string
  if err=s.db.QueryRowContext(ctx,`SELECT status='online' AND last_seen_at>now()-interval '90 seconds',COALESCE(agent_version,'') FROM nodes WHERE id=$1`,nodeID).Scan(&online,&version);err!=nil||!online||!agentVersionAtLeast(version,"0.12.0") { writeJSON(w,409,map[string]string{"error":"Iran Agent must be online and upgraded to version 0.12.0 or newer"});return }
  payload,_:=json.Marshal(map[string]any{"policy_id":policyID,"panel_id":panelID,"inbound_id":inboundID,"inbound_tag":tag,"tunnel_id":tunnel.ID,"interface":tunnel.Interface,"peer_ip":tunnel.PeerIP,"fwmark":mark.Int64})
