@@ -104,29 +104,14 @@ func (s *Server) deleteTunnelRoute(w http.ResponseWriter,r *http.Request){
 
 func (s *Server) queueDueGREFailoverChecks(ctx context.Context,nodeID string)error{
  tx,err:=s.db.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
- rows,err:=tx.QueryContext(ctx,`SELECT r.id::text,r.tunnel_id::text,r.destination_cidr::text,host(r.peer_ip),
- COALESCE(r.backup_tunnel_id::text,''),COALESCE(r.backup_interface,''),COALESCE(host(r.backup_peer_ip),''),
- COALESCE(r.active_tunnel_id::text,r.tunnel_id::text),COALESCE(n.agent_version,'')
- FROM tunnel_routes r
- JOIN nodes n ON n.id=r.node_id
- JOIN tunnels primary_t ON primary_t.id=r.tunnel_id
- JOIN tunnels backup_t ON backup_t.id=r.backup_tunnel_id
- WHERE r.node_id=$1 AND r.status='active' AND r.backup_tunnel_id IS NOT NULL
- AND r.next_check_at IS NOT NULL AND r.next_check_at<=now()
- AND primary_t.status='active' AND backup_t.status='active'
- AND NOT EXISTS(SELECT 1 FROM node_commands c WHERE c.node_id=r.node_id AND c.command_type='gre_route_failover_check'
-   AND c.payload->>'route_id'=r.id::text AND c.status IN ('queued','leased'))
- ORDER BY r.next_check_at LIMIT 10 FOR UPDATE OF r SKIP LOCKED`,nodeID)
+ rows,err:=tx.QueryContext(ctx,`SELECT r.id::text,r.tunnel_id::text,r.destination_cidr::text,host(r.peer_ip),COALESCE(r.backup_paths,'[]'::jsonb),COALESCE(r.active_tunnel_id::text,r.tunnel_id::text),COALESCE(n.agent_version,'') FROM tunnel_routes r JOIN nodes n ON n.id=r.node_id JOIN tunnels primary_t ON primary_t.id=r.tunnel_id WHERE r.node_id=$1 AND r.status='active' AND jsonb_array_length(COALESCE(r.backup_paths,'[]'::jsonb))>0 AND r.next_check_at IS NOT NULL AND r.next_check_at<=now() AND primary_t.status='active' AND NOT EXISTS(SELECT 1 FROM node_commands c WHERE c.node_id=r.node_id AND c.command_type='gre_route_failover_check' AND c.payload->>'route_id'=r.id::text AND c.status IN ('queued','leased')) ORDER BY r.next_check_at LIMIT 10 FOR UPDATE OF r SKIP LOCKED`,nodeID)
  if err!=nil{return err}
- type routeCheck struct{route,tunnel,cidr,peer,backup,backupIface,backupPeer,active,agentVersion string}
- checks:=make([]routeCheck,0)
- for rows.Next(){var v routeCheck;if err=rows.Scan(&v.route,&v.tunnel,&v.cidr,&v.peer,&v.backup,&v.backupIface,&v.backupPeer,&v.active,&v.agentVersion);err!=nil{rows.Close();return err};checks=append(checks,v)}
+ type routeCheck struct{route,tunnel,cidr,peer,active,agentVersion string;backups []byte};checks:=make([]routeCheck,0)
+ for rows.Next(){var v routeCheck;if err=rows.Scan(&v.route,&v.tunnel,&v.cidr,&v.peer,&v.backups,&v.active,&v.agentVersion);err!=nil{rows.Close();return err};checks=append(checks,v)}
  if err=rows.Err();err!=nil{rows.Close();return err};rows.Close()
  for _,v:=range checks{
-  if !agentVersionAtLeast(v.agentVersion,"0.7.0"){if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET next_check_at=now()+interval '5 minutes',failover_state='degraded' WHERE id=$1::uuid`,v.route);err!=nil{return err};continue}
-  payload,_:=json.Marshal(map[string]string{"route_id":v.route,"tunnel_id":v.tunnel,"destination_cidr":v.cidr,"peer_ip":v.peer,
-   "interface":"dkgre"+strings.ReplaceAll(v.tunnel,"-","")[:8],"backup_tunnel_id":v.backup,"backup_interface":v.backupIface,
-   "backup_peer_ip":v.backupPeer,"active_tunnel_id":v.active})
+  if !agentVersionAtLeast(v.agentVersion,"0.8.0"){if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET next_check_at=now()+interval '5 minutes',failover_state='degraded' WHERE id=$1::uuid`,v.route);err!=nil{return err};continue}
+  payload,_:=json.Marshal(map[string]any{"route_id":v.route,"tunnel_id":v.tunnel,"destination_cidr":v.cidr,"peer_ip":v.peer,"interface":"dkgre"+strings.ReplaceAll(v.tunnel,"-","")[:8],"backup_paths":json.RawMessage(v.backups),"active_tunnel_id":v.active})
   if _,err=tx.ExecContext(ctx,`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'gre_route_failover_check',$2::jsonb,'queued',now()+interval '2 minutes')`,nodeID,string(payload));err!=nil{return err}
   if _,err=tx.ExecContext(ctx,`UPDATE tunnel_routes SET next_check_at=now()+interval '30 seconds' WHERE id=$1::uuid`,v.route);err!=nil{return err}
  }
