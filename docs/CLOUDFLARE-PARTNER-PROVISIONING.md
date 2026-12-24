@@ -25,7 +25,7 @@ The generated client identifier is currently derived from a normalized customer 
 - Partner allowance buckets are implemented: admins can grant a GB quota, a user-count quota, or both. Client creation reserves both limits atomically in PostgreSQL; failed panel creation releases the reservation. A zero quota means unlimited. GB usage here means provisioned client quota, not measured network traffic.
 - Add a distinct **فروش تانل** area with one-time activation codes, code redemption, customer activation receipts, expiry/usage tracking and revocation.
 - Add end-to-end Cloudflare DNS update tests with mocked record-list, create and patch responses.
-- Add automatic background DNS synchronization when a node's public IP changes; the current operator action synchronizes the selected node's saved public IP.\n- Add automated inbound recommendation: measure reachability/latency/handshake and only label an inbound “best” when the health criteria and protocol-specific checks pass. Never create an inbound solely from a domain/IP guess.
+- Build protocol-aware inbound templates and a node-side TCP/TLS/Reality health probe before any inbound can be recommended as “best”.
 - Run live acceptance against a real Cloudflare zone, real Saanei versions/forks, and two enrolled nodes before production rollout.
 
 ## Tunnel sales activation codes
@@ -35,3 +35,11 @@ Open **فروش تانل** to issue a one-time code against a verified enabled i
 Give the customer the code and the activation page URL `/#/redeem`. The customer enters the code and their name; Darkoob atomically reserves the code, creates the Saanei client, and returns subscription links if the panel version supports them. A redeemed code cannot be reused. Failed panel activations are marked failed so the operator can issue a replacement.
 
 The redemption endpoint is public by design, but only accepts high-entropy one-time codes. The customer should receive the code through a private channel. Live rate-limiting and abuse monitoring remain a production-hardening item.
+
+## Automatic public IP discovery
+
+Agent v0.11.0 checks its outbound public IP at startup and every five minutes using fixed HTTPS IP-echo providers. Only globally routable addresses are accepted. The address is reported in the authenticated Agent heartbeat; the API verifies that the heartbeat credential belongs to that node before updating its saved address. If the address changes, Darkoob schedules synchronization of the Cloudflare DNS records bound to that node. Agents older than v0.11.0 continue to work, but do not report an observed public IP.
+
+## Partner client lifecycle and quota reconciliation
+
+New clients provisioned by a partner are recorded in the partner client allocation ledger with the customer label, panel, inbound and allocated GB. A partner can list only their own allocations, change a client's GB quota, extend expiry by 30 days, or delete the client. Increasing quota reserves the difference before the panel update; reducing quota or deleting the client releases the corresponding GB and user slot after the panel confirms the operation. Partner update/delete endpoints reject clients that are not in that partner's allocation ledger.
