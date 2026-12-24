@@ -2060,3 +2060,17 @@ html,body,#root{width:100%;min-width:320px;min-height:100%;margin:0}
 .ref-brand-header>div,.rail-brand>div{display:block!important;min-width:0!important}
 .ref-brand-header b,.rail-brand b{color:#f4f3ff!important}
 .ref-brand-header small,.rail-brand small{color:#b6a5e9!important}
+
+.ref-dashboard .data-hero-hub{grid-column:2!important;grid-row:2!important;align-self:center!important;justify-self:center!important;z-index:3!important;width:min(100%,230px)!important;min-height:220px!important;padding:24px 18px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;text-align:center!important;border-radius:22px!important;background:linear-gradient(180deg,rgba(248,251,255,.98) 0 42%,rgba(220,232,240,.92) 42% 100%)!important;color:#142237!important;box-shadow:0 20px 48px rgba(0,0,0,.24)!important}
+.ref-dashboard .hub-orbit{width:62px!important;height:62px!important;display:grid!important;place-items:center!important;border-radius:50%!important;background:#e8edff!important;color:#6b54d8!important;box-shadow:0 0 0 8px rgba(255,255,255,.45)!important}
+.ref-dashboard .data-hero-hub>b{font-size:17px!important;font-weight:900!important}
+.ref-dashboard .data-hero-hub>small{font-size:11px!important;color:#536477!important;overflow-wrap:anywhere!important}
+.ref-dashboard .data-hero-hub>em{font-size:11px!important;color:#168d6b!important;font-style:normal!important}
+.ref-dashboard .data-hero-hub>em i{display:inline-block!important;width:7px!important;height:7px!important;margin-left:5px!important;border-radius:50%!important;background:#22c58b!important}
+.ref-dashboard .data-hero:after{content:""!important;position:absolute!important;z-index:0!important;left:25%!important;right:17%!important;top:51%!important;height:2px!important;background:linear-gradient(90deg,rgba(65,145,225,.8),rgba(67,160,232,.16))!important;box-shadow:0 10px 0 rgba(245,148,63,.75)!important;transform:rotate(3deg)!important;pointer-events:none!important}
+.ref-dashboard .winter-cabin{position:absolute!important;z-index:4!important;bottom:7%!important;width:48px!important;height:35px!important;background:linear-gradient(90deg,#794a2e,#b87945)!important;border:2px solid #e6f4f4!important;border-radius:4px 4px 2px 2px!important;box-shadow:0 4px 8px rgba(0,0,0,.25)!important}
+.ref-dashboard .winter-cabin:before{content:""!important;position:absolute!important;left:-7px!important;right:-7px!important;top:-18px!important;height:22px!important;background:linear-gradient(135deg,#fff 0 48%,#74422e 49% 56%,#fff 57%)!important;clip-path:polygon(50% 0,100% 100%,0 100%)!important}
+.ref-dashboard .winter-cabin:after{content:""!important;position:absolute!important;left:8px!important;top:10px!important;width:8px!important;height:8px!important;background:#ffd76b!important;box-shadow:20px 0 0 #ffd76b,10px 14px 0 -1px #52321e!important}
+.ref-dashboard .cabin-a{left:34%!important}.ref-dashboard .cabin-b{left:64%!important;transform:scale(.88)!important}
+@media(max-width:900px){.ref-dashboard .data-hero-hub{min-height:190px!important;width:100%!important;padding:14px!important}}
+@media(max-width:620px){.ref-dashboard .data-hero-hub{min-height:140px!important;width:100%!important}.ref-dashboard .data-hero:after{display:none!important}.ref-dashboard .winter-cabin{display:none!important}}
