@@ -80,14 +80,14 @@ func (s *Server) processNextInboundPolicy(ctx context.Context) error {
 
 func (s *Server) applyXrayForInboundPolicy(ctx context.Context,policyID,panelID,inboundTag string,mark uint32) error {
  var base,username,authMode string;var encrypted []byte
- if err:=s.db.QueryRowContext(ctx,`SELECT base_url,username,auth_mode,password_ciphertext FROM saanei_panels WHERE id=$1::uuid`,panelID).Scan(&base,&username,&authMode,&encrypted);err!=nil{return s.failInboundPolicyXray(ctx,policyID,errors.New("Saanei panel connection is unavailable"),nil,false)}
- secret,err:=s.decryptSaaneiSecret(encrypted);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,errors.New("could not decrypt Saanei credentials"),nil,false)}
- client,csrf,err:=saaneiAuthenticatedClient(ctx,base,username,secret,authMode);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,false)}
- template,err:=saaneiXrayTemplateRequest(ctx,client,base,csrf);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,false)}
- if !containsTag(template.InboundTags,inboundTag){return s.failInboundPolicyXray(ctx,policyID,errors.New("inbound tag is not listed by the Saanei Xray template API"),nil,false)}
+ if err:=s.db.QueryRowContext(ctx,`SELECT base_url,username,auth_mode,password_ciphertext FROM saanei_panels WHERE id=$1::uuid`,panelID).Scan(&base,&username,&authMode,&encrypted);err!=nil{return s.failInboundPolicyXray(ctx,policyID,errors.New("Saanei panel connection is unavailable"),nil,"",false)}
+ secret,err:=s.decryptSaaneiSecret(encrypted);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,errors.New("could not decrypt Saanei credentials"),nil,"",false)}
+ client,csrf,err:=saaneiAuthenticatedClient(ctx,base,username,secret,authMode);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,"",false)}
+ template,err:=saaneiXrayTemplateRequest(ctx,client,base,csrf);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,"",false)}
+ if !containsTag(template.InboundTags,inboundTag){return s.failInboundPolicyXray(ctx,policyID,errors.New("inbound tag is not listed by the Saanei Xray template API"),nil,"",false)}
  updated,err:=addManagedXrayInboundPolicy([]byte(template.Setting),inboundTag,mark);if err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,nil,false)}
  saved:=false
- if err=saaneiSaveXrayTemplate(ctx,client,base,csrf,string(updated),template.OutboundTestURL);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),true)}
+ if err=saaneiSaveXrayTemplate(ctx,client,base,csrf,string(updated),template.OutboundTestURL);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),template.OutboundTestURL,true)}
  saved=true
  if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{return s.failInboundPolicyXray(ctx,policyID,err,[]byte(template.Setting),saved)}
  runtime,err:=saaneiRunningXrayConfig(ctx,client,base,csrf);if err==nil{err=hasManagedXrayInboundPolicy(runtime,inboundTag,mark)}
@@ -96,13 +96,13 @@ func (s *Server) applyXrayForInboundPolicy(ctx context.Context,policyID,panelID,
  return err
 }
 
-func (s *Server) failInboundPolicyXray(ctx context.Context,policyID string,cause error,originalTemplate []byte,restoreAttempted bool) error {
+func (s *Server) failInboundPolicyXray(ctx context.Context,policyID string,cause error,originalTemplate []byte,originalTestURL string,restoreAttempted bool) error {
  rollbackOK:=true
  if restoreAttempted&&len(originalTemplate)>0 {
   var panelID,base,username,authMode string;var encrypted []byte
   if err:=s.db.QueryRowContext(ctx,`SELECT p.panel_id::text,c.base_url,c.username,c.auth_mode,c.password_ciphertext FROM saanei_inbound_policies p JOIN saanei_panels c ON c.id=p.panel_id WHERE p.id=$1::uuid`,policyID).Scan(&panelID,&base,&username,&authMode,&encrypted);err!=nil{rollbackOK=false}else{
    secret,err:=s.decryptSaaneiSecret(encrypted);if err!=nil{rollbackOK=false}else{
-    client,csrf,err:=saaneiAuthenticatedClient(ctx,base,username,secret,authMode);if err!=nil{rollbackOK=false}else if err=saaneiSaveXrayTemplate(ctx,client,base,csrf,string(originalTemplate),"");err!=nil{rollbackOK=false}else if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{rollbackOK=false}
+    client,csrf,err:=saaneiAuthenticatedClient(ctx,base,username,secret,authMode);if err!=nil{rollbackOK=false}else if err=saaneiSaveXrayTemplate(ctx,client,base,csrf,string(originalTemplate),originalTestURL);err!=nil{rollbackOK=false}else if err=saaneiRestartXray(ctx,client,base,csrf);err!=nil{rollbackOK=false}
    }
   }
  }
