@@ -29,6 +29,7 @@ trap rollback EXIT
 
 [[ "$(id -u)" -eq 0 ]] || fail "با sudo اجرا کنید."
 [[ -d "$APP/.git" ]] || fail "مخزن نصب‌شده در $APP پیدا نشد."
+git -C "$APP" diff --quiet && git -C "$APP" diff --cached --quiet || fail "تغییر محلی در فایل‌های مخزن وجود دارد؛ ابتدا آن‌ها را ذخیره یا بررسی کنید."
 [[ -x "$BIN" ]] || fail "فایل اجرایی پنل پیدا نشد."
 [[ -r "$ENV_FILE" ]] || fail "تنظیمات محرمانه پنل پیدا نشد؛ عملیات متوقف شد."
 systemctl cat "$SERVICE.service" >/dev/null 2>&1 || fail "سرویس پنل نصب نیست."
@@ -52,6 +53,7 @@ go vet ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$TMP/darkoob-panel-server" ./cmd/server
 
 echo "[دارکوب] ساخت داشبورد..."
+DEPLOYED=1
 cd "$APP/web"
 npm ci --no-audit --no-fund
 npm run build
@@ -59,7 +61,6 @@ npm run build
 
 echo "[دارکوب] جایگزینی نسخه و راه‌اندازی مجدد..."
 install -o root -g root -m 0755 "$TMP/darkoob-panel-server" "$BIN"
-DEPLOYED=1
 systemctl restart "$SERVICE"
 healthy=0
 for _ in $(seq 1 30); do
