@@ -30,7 +30,7 @@ func (s *Server) deleteTunnel(w http.ResponseWriter,r *http.Request) {
  var status,engine string
  var localNode sql.NullString
  if err=tx.QueryRowContext(r.Context(),`SELECT status,engine,(SELECT node_id FROM tunnel_endpoints WHERE tunnel_id=tunnels.id AND side='local' LIMIT 1) FROM tunnels WHERE id=$1::uuid FOR UPDATE`,id).Scan(&status,&engine,&localNode);err!=nil {if err==sql.ErrNoRows{writeJSON(w,http.StatusNotFound,map[string]string{"error":"tunnel not found"})}else{writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid tunnel id"})};return}
- if status=="draft"||status=="awaiting_pair"||status=="paired" {
+ if status=="draft"||status=="awaiting_pair"||status=="paired"||(status=="failed"&&engine!="tcp-forward") {
   if _,err=tx.ExecContext(r.Context(),`DELETE FROM tunnels WHERE id=$1::uuid`,id);err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not delete tunnel"});return}
   _,_=tx.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,payload) VALUES('warning','tunnel.deleted',jsonb_build_object('tunnel_id',$1,'engine',$2))`,id,engine)
   if err=tx.Commit();err!=nil{writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"commit failed"});return}
