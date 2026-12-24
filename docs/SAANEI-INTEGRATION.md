@@ -20,8 +20,10 @@ Use HTTPS with a valid certificate. HTTP sends the login credentials over an une
 ## Current feature scope
 
 - Add, test, edit, and remove multiple independent panel connections.
-- View inbound name, protocol, port, enable state, listen address, and client email/enable/comment/expiry/quota metadata.
+- View live inbound metadata and safe client metadata without exposing UUIDs, passwords, flows, private keys, or stream settings in list responses.
+- Create, edit (advanced JSON), enable, disable, and delete inbounds. Full inbound configuration is returned only to owner/admin/operator roles with Cache-Control: no-store.
+- Create clients with generated protocol credentials, update expiry/quota/device limits, enable/disable, renew, delete, and retrieve share/subscription links.
+- Partners can manage clients on panels explicitly assigned to their account; inbound configuration writes remain owner/admin/operator-only.
 - Connection status and last successful check are stored per panel.
-- Inbound/client data is available to owner, admin, and operator roles. Viewer accounts can see connection metadata but cannot fetch inbound/client details.
 
-The current adapter is read-only for inbound and client resources. Creating/editing/deleting inbounds, client CRUD/renewal, subscription-link management, detailed traffic history, and cross-panel usage aggregation are not yet implemented. Do not treat the read-only connection as a full replacement for the native 3X-UI interface.
+Client mutations use the current 3X-UI Clients API endpoints (/panel/api/clients/add, /update/{email}, /del/{email}, and /links/{email}). Inbound mutations use /panel/api/inbounds/add, /update/{id}, /setEnable/{id}, and /del/{id}. Older/custom forks may expose different paths or payloads; a compatibility adapter and live acceptance test are still required. 2FA login and detailed cross-panel usage aggregation are not implemented yet.
