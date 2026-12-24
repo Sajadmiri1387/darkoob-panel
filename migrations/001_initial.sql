@@ -155,3 +155,18 @@ ALTER TABLE tunnel_routes DROP CONSTRAINT IF EXISTS tunnel_routes_failover_state
 ALTER TABLE tunnel_routes ADD CONSTRAINT tunnel_routes_failover_state_check CHECK (failover_state IN ('primary','backup','both_down','degraded'));
 
 
+
+
+-- Encrypted connections to one or more external 3X-UI / Saanei panels.
+CREATE TABLE IF NOT EXISTS saanei_panels (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ name TEXT NOT NULL,
+ base_url TEXT NOT NULL,
+ username TEXT NOT NULL,
+ password_ciphertext BYTEA NOT NULL,
+ last_status TEXT NOT NULL DEFAULT 'unknown' CHECK(last_status IN ('unknown','online','offline')),
+ last_checked_at TIMESTAMPTZ,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_saanei_panels_name ON saanei_panels(name);
