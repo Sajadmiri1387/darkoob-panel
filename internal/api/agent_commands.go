@@ -199,7 +199,7 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
   if strings.HasPrefix(e.kind,"inbound_policy_route_") {
    var policyMeta map[string]any;_=json.Unmarshal(e.payload,&policyMeta);policyID,_:=policyMeta["policy_id"].(string)
    if policyID!="" {
-    if e.kind=="inbound_policy_route_failover_check" { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET health_state='check_expired',last_error='Agent health-check command expired',next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'",policyID);err!=nil{return err} } else { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET state='degraded',agent_status='command_expired',last_error='Agent route command expired without acknowledgement; verify host state before retrying',updated_at=now() WHERE id=$1::uuid AND state IN ('applying','removing')",policyID);err!=nil{return err} }
+    if e.kind=="inbound_policy_route_failover_check" { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET health_state='check_expired',primary_recovery_count=0,last_error='Agent health-check command expired',next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'",policyID);err!=nil{return err} } else { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET state='degraded',agent_status='command_expired',last_error='Agent route command expired without acknowledgement; verify host state before retrying',updated_at=now() WHERE id=$1::uuid AND state IN ('applying','removing')",policyID);err!=nil{return err} }
    }
    continue
   }
