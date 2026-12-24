@@ -1603,3 +1603,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .saanei-scan-candidate.feasible strong{color:var(--success,#72d5a5)}
 .saanei-scan-candidate.not-feasible{opacity:.55;cursor:not-allowed}
 @media(max-width:620px){.saanei-scan-control{grid-column:auto}.saanei-scan-control button{width:100%;justify-content:center}.saanei-scan-candidate{align-items:flex-start;flex-direction:column}}
+
+.saanei-build-mode{display:flex;gap:8px;grid-column:1/-1;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.saanei-build-mode button{flex:1;min-width:0;padding:10px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.saanei-build-mode button.selected{border-color:var(--line-strong);background:var(--surface);color:var(--text);box-shadow:0 2px 8px #0002}
+.saanei-reality-form .partner-provisioning-note{grid-column:1/-1}
+@media(max-width:620px){.saanei-build-mode{flex-direction:column}.saanei-build-mode button{width:100%}}
