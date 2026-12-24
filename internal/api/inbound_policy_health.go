@@ -7,6 +7,8 @@ import (
 )
 
 func (s *Server) queueInboundPolicyHealthChecks(ctx context.Context) error {
+ _,err:=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies p SET health_state='agent_offline',primary_recovery_count=0,last_error='Iran Agent heartbeat is stale; route state cannot currently be verified',next_health_check_at=now(),updated_at=now() FROM nodes n WHERE n.id=p.node_id AND p.state='active' AND p.mode='gre' AND (n.status<>'online' OR n.last_seen_at<=now()-interval '90 seconds') AND p.health_state IS DISTINCT FROM 'agent_offline'`)
+ if err!=nil{return err}
  rows,err:=s.db.QueryContext(ctx,`SELECT p.id::text,p.node_id,p.primary_tunnel_id::text,p.backup_tunnel_ids,p.fwmark,COALESCE(p.last_active_tunnel_id::text,p.primary_tunnel_id::text),p.primary_recovery_count,COALESCE(n.agent_version,'')
  FROM saanei_inbound_policies p JOIN nodes n ON n.id=p.node_id
  WHERE p.state='active' AND p.mode='gre' AND p.next_health_check_at<=now()
