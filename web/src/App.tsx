@@ -306,7 +306,7 @@ function SaaneiManager(){
     <label>نام نمایشی<input required maxLength={80} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="مثلاً سنایی ایران"/></label>
     <label className="wide">آدرس کامل پنل<input required type="url" value={form.base_url} onChange={e=>setForm({...form,base_url:e.target.value})} placeholder="https://server.example.com:2053/secret-path"/><small>دامنه، پورت و مسیر ورود پنل را کامل وارد کنید؛ مسیر سفارشی پنل نیز پشتیبانی می‌شود.</small></label>
     <label>نام کاربری<input required autoComplete="username" value={form.username} onChange={e=>setForm({...form,username:e.target.value})} placeholder="نام کاربری پنل"/></label>
-    <label>رمز عبور<input required type="password" autoComplete="new-password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} placeholder="رمز عبور پنل"/></label>
+    <label>رمز عبور<input required={!editId} type="password" autoComplete="new-password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})} placeholder={editId?"برای حفظ رمز قبلی خالی بگذارید":"رمز عبور پنل"}/></label>
     <div className="saanei-submit"><button className="primary" type="submit" disabled={busy||!encryptionReady}>{busy?'در حال اتصال و بررسی…':editId?'تست و ذخیره تغییرات':'تست اتصال و افزودن پنل'}</button>{editId&&<button className="dk-quiet" type="button" onClick={()=>{setEditId('');setForm({name:'',base_url:'https://',username:'',password:''})}}>لغو ویرایش</button>}<span>در صورت خالی‌گذاشتن رمز، رمز قبلی حفظ می‌شود.</span></div>
    </form>
   </section>
