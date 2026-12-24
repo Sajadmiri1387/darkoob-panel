@@ -9,7 +9,7 @@ import (
  "time"
 )
 
-type greRouteRequest struct { DestinationCIDR string `json:"destination_cidr"` }
+type greRouteRequest struct { DestinationCIDR string `json:"destination_cidr"`; BackupTunnelID string `json:"backup_tunnel_id"` }
 
 func normalizeIPv4CIDR(raw string)(string,bool){
  ip,network,err:=net.ParseCIDR(strings.TrimSpace(raw))
@@ -24,13 +24,13 @@ func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
  tunnelID:=strings.TrimSpace(r.PathValue("id"))
  var exists bool
  if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM tunnels WHERE id=$1::uuid)`,tunnelID).Scan(&exists);err!=nil||!exists{writeJSON(w,404,map[string]string{"error":"tunnel not found"});return}
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,destination_cidr::text,host(peer_ip),status,created_at,updated_at FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,node_id,destination_cidr::text,host(peer_ip),status,COALESCE(backup_tunnel_id::text,''),COALESCE(active_tunnel_id::text,''),failover_state,created_at,updated_at FROM tunnel_routes WHERE tunnel_id=$1::uuid ORDER BY created_at DESC`,tunnelID)
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not load tunnel routes"});return}
  defer rows.Close()
  items:=make([]map[string]any,0)
- for rows.Next(){var id,node,cidr,peer,status string;var created,updated time.Time
-  if err=rows.Scan(&id,&node,&cidr,&peer,&status,&created,&updated);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnel routes"});return}
-  items=append(items,map[string]any{"id":id,"node_id":node,"destination_cidr":cidr,"peer_ip":peer,"status":status,"created_at":created,"updated_at":updated})
+ for rows.Next(){var id,node,cidr,peer,status,backupID,activeID,failoverState string;var created,updated time.Time
+  if err=rows.Scan(&id,&node,&cidr,&peer,&status,&backupID,&activeID,&failoverState,&created,&updated);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnel routes"});return}
+  items=append(items,map[string]any{"id":id,"node_id":node,"destination_cidr":cidr,"peer_ip":peer,"status":status,"backup_tunnel_id":backupID,"active_tunnel_id":activeID,"failover_state":failoverState,"created_at":created,"updated_at":updated})
  }
  if err=rows.Err();err!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnel routes"});return}
  writeJSON(w,200,map[string]any{"items":items})
@@ -65,11 +65,29 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
  if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.RemoteTunnelIP)==nil||net.ParseIP(cfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"GRE peer address is missing or invalid"});return}
  iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")[:8]
+ backupTunnelID:=strings.TrimSpace(q.BackupTunnelID);backupIface:="";backupPeer:=""
+ if backupTunnelID!="" {
+  if backupTunnelID==tunnelID{writeJSON(w,400,map[string]string{"error":"backup tunnel must be different from primary"});return}
+  var backupEngine,backupStatus,backupLocal string;var backupCfgRaw []byte;var backupLocalOnline,backupRemoteOnline bool
+  err=tx.QueryRowContext(r.Context(),`SELECT bt.engine,bt.status,bl.node_id,bt.config,
+   bln.status='online' AND bln.last_seen_at>now()-interval '90 seconds',
+   brn.status='online' AND brn.last_seen_at>now()-interval '90 seconds'
+   FROM tunnels bt
+   JOIN tunnel_endpoints bl ON bl.tunnel_id=bt.id AND bl.side='local'
+   JOIN nodes bln ON bln.id=bl.node_id
+   JOIN tunnel_endpoints br ON br.tunnel_id=bt.id AND br.side='remote'
+   JOIN nodes brn ON brn.id=br.node_id
+   WHERE bt.id=$1::uuid FOR UPDATE OF bt`,backupTunnelID).Scan(&backupEngine,&backupStatus,&backupLocal,&backupCfgRaw,&backupLocalOnline,&backupRemoteOnline)
+  if err!=nil||backupEngine!="gre"||backupStatus!="active"||backupLocal!=localNode||!backupLocalOnline||!backupRemoteOnline{writeJSON(w,409,map[string]string{"error":"backup must be an active GRE tunnel from the same Iran server, with both Agents online"});return}
+  var backupCfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
+  if json.Unmarshal(backupCfgRaw,&backupCfg)!=nil||net.ParseIP(backupCfg.RemoteTunnelIP)==nil||net.ParseIP(backupCfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"backup GRE peer address is invalid"});return}
+  backupIface="dkgre"+strings.ReplaceAll(backupTunnelID,"-","")[:8];backupPeer=backupCfg.RemoteTunnelIP
+ }
  var routeID string
- err=tx.QueryRowContext(r.Context(),`INSERT INTO tunnel_routes(tunnel_id,node_id,destination_cidr,peer_ip,status)
- VALUES($1::uuid,$2,$3::cidr,$4::inet,'applying') RETURNING id::text`,tunnelID,localNode,cidr,cfg.RemoteTunnelIP).Scan(&routeID)
+ err=tx.QueryRowContext(r.Context(),`INSERT INTO tunnel_routes(tunnel_id,node_id,destination_cidr,peer_ip,backup_tunnel_id,backup_interface,backup_peer_ip,active_tunnel_id,failover_state,next_check_at,status)
+ VALUES($1::uuid,$2,$3::cidr,$4::inet,NULLIF($5,'')::uuid,NULLIF($6,''),NULLIF($7,'')::inet,$1::uuid,'primary',CASE WHEN $5<>'' THEN now()+interval '20 seconds' ELSE NULL END,'applying') RETURNING id::text`,tunnelID,localNode,cidr,cfg.RemoteTunnelIP,backupTunnelID,backupIface,backupPeer).Scan(&routeID)
  if err!=nil{writeJSON(w,409,map[string]string{"error":"این Route قبلاً برای این تونل ثبت شده یا ذخیره آن ممکن نیست."});return}
- payload,_:=json.Marshal(map[string]string{"route_id":routeID,"tunnel_id":tunnelID,"interface":iface,"destination_cidr":cidr,"peer_ip":cfg.RemoteTunnelIP})
+ payload,_:=json.Marshal(map[string]string{"route_id":routeID,"tunnel_id":tunnelID,"interface":iface,"destination_cidr":cidr,"peer_ip":cfg.RemoteTunnelIP,"backup_tunnel_id":backupTunnelID,"backup_interface":backupIface,"backup_peer_ip":backupPeer,"active_tunnel_id":tunnelID})
  _,err=tx.ExecContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at)
  VALUES($1,'gre_route_apply',$2::jsonb,'queued',now()+interval '5 minutes')`,localNode,string(payload))
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not queue route command"});return}
