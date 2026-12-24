@@ -320,3 +320,5 @@ CREATE TABLE IF NOT EXISTS partner_client_allocations (
  UNIQUE(partner_user_id,panel_id,client_email)
 );
 CREATE INDEX IF NOT EXISTS idx_partner_client_allocations_owner ON partner_client_allocations(partner_user_id,created_at DESC);
+
+ALTER TABLE partner_client_allocations ADD COLUMN IF NOT EXISTS customer_name TEXT NOT NULL DEFAULT '';
