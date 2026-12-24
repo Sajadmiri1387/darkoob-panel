@@ -24,8 +24,8 @@ The generated client identifier is currently derived from a normalized customer 
 
 - Partner allowance buckets are implemented: admins can grant a GB quota, a user-count quota, or both. Client creation reserves both limits atomically in PostgreSQL; failed panel creation releases the reservation. A zero quota means unlimited. GB usage here means provisioned client quota, not measured network traffic.
 - Add a distinct **فروش تانل** area with one-time activation codes, code redemption, customer activation receipts, expiry/usage tracking and revocation.
-- Add Cloudflare DNS test/update integration tests with mocked API responses.
-- Add automated inbound recommendation: measure reachability/latency/handshake and only label an inbound “best” when the health criteria and protocol-specific checks pass. Never create an inbound solely from a domain/IP guess.
+- Add end-to-end Cloudflare DNS update tests with mocked record-list, create and patch responses.
+- Add automatic background DNS synchronization when a node's public IP changes; the current operator action synchronizes the selected node's saved public IP.\n- Add automated inbound recommendation: measure reachability/latency/handshake and only label an inbound “best” when the health criteria and protocol-specific checks pass. Never create an inbound solely from a domain/IP guess.
 - Run live acceptance against a real Cloudflare zone, real Saanei versions/forks, and two enrolled nodes before production rollout.
 
 ## Tunnel sales activation codes
