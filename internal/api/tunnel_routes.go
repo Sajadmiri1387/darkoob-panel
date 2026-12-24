@@ -66,6 +66,7 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  if len(ids)>0&&!agentVersionAtLeast(localAgentVersion,"0.8.0"){writeJSON(w,409,map[string]string{"error":"برای Failover چندمسیره، Agent سرور ایران باید به نسخه 0.8.0 یا جدیدتر به‌روزرسانی شود."});return}
  seen:=map[string]bool{tunnelID:true};backupPaths:=make([]map[string]string,0,len(ids))
  for _,id:=range ids{id=strings.TrimSpace(id);if id==""||seen[id]{writeJSON(w,400,map[string]string{"error":"تونل پشتیبان تکراری یا نامعتبر است."});return};seen[id]=true
+  if partnerUser.ID!=""&&!s.partnerOwnsTunnel(r,partnerUser.ID,id){writeJSON(w,403,map[string]string{"error":"backup tunnel is not owned by your partner account"});return}
   var be,bs,bl string;var raw []byte;var blo,bro bool
   err=tx.QueryRowContext(r.Context(),`SELECT bt.engine,bt.status,bl.node_id,bt.config,bln.status='online' AND bln.last_seen_at>now()-interval '90 seconds',brn.status='online' AND brn.last_seen_at>now()-interval '90 seconds' FROM tunnels bt JOIN tunnel_endpoints bl ON bl.tunnel_id=bt.id AND bl.side='local' JOIN nodes bln ON bln.id=bl.node_id JOIN tunnel_endpoints br ON br.tunnel_id=bt.id AND br.side='remote' JOIN nodes brn ON brn.id=br.node_id WHERE bt.id=$1::uuid FOR UPDATE OF bt`,id).Scan(&be,&bs,&bl,&raw,&blo,&bro)
   if err!=nil||be!="gre"||bs!="active"||bl!=localNode||!blo||!bro{writeJSON(w,409,map[string]string{"error":"هر تونل پشتیبان باید GRE فعال از همان سرور ایران باشد و هر دو Agent آن آنلاین باشند."});return}
