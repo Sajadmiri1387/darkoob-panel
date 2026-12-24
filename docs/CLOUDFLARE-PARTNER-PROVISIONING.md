@@ -22,7 +22,7 @@ The generated client identifier is currently derived from a normalized customer 
 
 ## Remaining release work
 
-- Add partner allowance buckets for purchased GB and user counts (e.g. 50 GB or 50 users), reserve/decrement them transactionally when a client is issued, and show remaining balances.
+- Partner allowance buckets are implemented: admins can grant a GB quota, a user-count quota, or both. Client creation reserves both limits atomically in PostgreSQL; failed panel creation releases the reservation. A zero quota means unlimited. GB usage here means provisioned client quota, not measured network traffic.
 - Add a distinct **فروش تانل** area with one-time activation codes, code redemption, customer activation receipts, expiry/usage tracking and revocation.
 - Add Cloudflare DNS test/update integration tests with mocked API responses.
 - Add automated inbound recommendation: measure reachability/latency/handshake and only label an inbound “best” when the health criteria and protocol-specific checks pass. Never create an inbound solely from a domain/IP guess.
