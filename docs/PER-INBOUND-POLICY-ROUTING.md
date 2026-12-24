@@ -2,7 +2,7 @@
 
 ## Status
 
-Partial implementation in progress. Agent-side fwmark route apply/remove primitives and pure Xray config mutation helpers now exist on the feature branch, with unit tests. They are not yet connected by policy CRUD/reconciliation APIs, and no UI or live routing workflow is enabled. The current GRE route manager remains destination-CIDR/host-level routing.
+Partial implementation in progress. Agent-side fwmark route apply/remove primitives, pure Xray config mutation helpers, a per-inbound policy draft schema/API, and initial Saanei UI controls now exist on the feature branch. The policy API validates the live inbound ID/tag, requires a mapped Iran node, validates active GRE tunnels on that same node, allocates a stable fwmark per node, and supports up to three ordered backup tunnel IDs. Policies remain draft-only: no Xray or host routing changes are made by saving them. The current GRE route manager remains destination-CIDR/host-level routing.
 
 ## Required operator experience
 
@@ -83,3 +83,17 @@ All create/update/delete operations must be idempotent and transactional at the 
 ## Current implementation boundary
 
 The existing `gre_route_apply` / `gre_route_remove` commands match destination CIDRs using one shared table and priority. They remain host-level routes. New `inbound_policy_route_apply` / `inbound_policy_route_remove` Agent commands can create a dedicated fwmark table, but the control plane does not yet allocate or orchestrate those policies. Pure Xray config helpers can add/remove a managed freedom outbound with `sockopt.mark` and a matching inbound-tag rule while preserving unrelated configuration, but they are not yet called by panel API handlers. The existing builder must continue to label host-level routes accurately until the full end-to-end acceptance contract passes.
+
+
+## Current draft API implementation (2026-12-24)
+
+- `GET /api/v1/saanei/panels/{id}/inbound-policies` lists saved policies and explicitly reports that execution is disabled.
+- `PUT /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy` validates the live inbound and saves a Direct or GRE draft.
+- `DELETE /api/v1/saanei/panels/{id}/inbounds/{inboundID}/policy` deletes only draft/failed records.
+- GRE drafts require the Saanei panel's mapped Iran node, Agent 0.12.0+, an active GRE tunnel with both endpoint Agents online, and a valid remote tunnel IPv4 address. Primary and up to three backup GRE tunnel IDs are stored in order.
+- A per-node advisory lock protects fwmark allocation in the reserved 0xD000–0xD0FF range. Marks remain allocated while a draft exists.
+- The Saanei UI exposes per-inbound Direct/GRE selection, primary/backup tunnel selection, and draft status. It labels the save operation as draft-only.
+
+## Remaining activation gate
+
+Do not expose an Apply/Activate action yet. The control plane still needs a versioned Saanei Xray-template adapter that can read the exact active template, preserve unrelated rules, update and restart Xray, verify runtime state, and coordinate Agent route acknowledgements with rollback. It also needs a per-mark failover/recovery reconciler and Linux namespace integration tests. Current draft API does not enqueue Agent commands or modify Xray.
