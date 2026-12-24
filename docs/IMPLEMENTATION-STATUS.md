@@ -8,7 +8,7 @@ This document reflects the code on feature/saanei-multi-panel; it is not deploye
 - PostgreSQL-backed node inventory, one-time node enrollment, Linux Agent heartbeats, CPU/RAM and cumulative network counters.
 - Product display-name setting and signed feature entitlements.
 - Partner/reseller foundation: dedicated partner role and login, partner profiles with enable/disable, password reset, credit balance and node/tunnel quotas; explicit per-partner grants for nodes, tunnels and Saanei panels; partner tunnel creation/pairing/edit/removal and GRE route operations are restricted to assigned nodes and owned tunnels; partner metrics are scoped to assigned nodes.
-- Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), CSRF-aware session login, connection checks, inbound create/edit/enable/disable/delete, client create/edit/enable/disable/renew/delete, and subscription-link retrieval. Inbound advanced settings are edited through a validated JSON editor; protocol-specific TLS/REALITY configuration still requires correct panel-specific values.
+- Multi-panel Saanei / 3X-UI connections: encrypted credentials (AES-256-GCM), CSRF-aware session login, connection checks, inbound create/edit/enable/disable/delete, client create/edit/enable/disable/renew/delete, per-client traffic view/reset, and subscription-link retrieval. Inbound advanced settings are edited through a validated JSON editor; protocol-specific TLS/REALITY configuration still requires correct panel-specific values.
 - Owner-only user administration, session revocation, node disable and credential revocation.
 - Single-use, 15-minute pairing codes; only pairing-code hashes are persisted.
 - Tunnel endpoint pairing with explicit Iran-side and outside-side node records.
