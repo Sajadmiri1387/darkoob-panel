@@ -46,9 +46,9 @@ if [[ ! "$effective_url" =~ /releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)/ ]]; th
   exit 1
 fi
 release_tag="${BASH_REMATCH[1]}"
-minimum_tag="v0.10.0"
+minimum_tag="v0.14.0"
 if [[ "$(printf '%s\n' "$minimum_tag" "$release_tag" | sort -V | head -n1)" != "$minimum_tag" ]]; then
-  echo "Agent release $release_tag is too old; Darkoob requires $minimum_tag or newer." >&2
+  echo "Agent release $release_tag is too old; Darkoob requires Agent $minimum_tag or newer for inbound policy boot recovery." >&2
   exit 1
 fi
 curl -fsSL "$base/SHA256SUMS" -o "$TMP/SHA256SUMS"
