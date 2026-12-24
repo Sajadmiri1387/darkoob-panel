@@ -135,5 +135,7 @@ ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS active_tunnel_id UUID REFEREN
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS failover_state TEXT NOT NULL DEFAULT 'primary';
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ;
 ALTER TABLE tunnel_routes ADD COLUMN IF NOT EXISTS last_check_at TIMESTAMPTZ;
+ALTER TABLE tunnel_routes DROP CONSTRAINT IF EXISTS tunnel_routes_failover_state_check;
+ALTER TABLE tunnel_routes ADD CONSTRAINT tunnel_routes_failover_state_check CHECK (failover_state IN ('primary','backup','both_down','degraded'));
 
 
