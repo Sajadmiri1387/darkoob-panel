@@ -45,6 +45,6 @@ func (s *Server) queueInboundPolicyHealthChecks(ctx context.Context) error {
 }
 
 func (s *Server) markInboundPolicyHealthCheckFailed(ctx context.Context,policyID string,cause string) {
- _,_=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='check_failed',last_error=$2,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'`,policyID,cause)
+ _,_=s.db.ExecContext(ctx,`UPDATE saanei_inbound_policies SET health_state='check_failed',primary_recovery_count=0,last_error=$2,next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'`,policyID,cause)
 }
 
