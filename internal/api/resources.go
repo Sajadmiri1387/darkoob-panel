@@ -78,9 +78,10 @@ func (s *Server) listEvents(w http.ResponseWriter,r *http.Request) {
 func (s *Server) listTunnels(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  if err:=s.expireTunnelCommands(r.Context());err!=nil{writeJSON(w,500,map[string]string{"error":"could not reconcile expired tunnel commands"});return}
+ partnerID:=any(nil);if u,ok:=s.partnerSession(r);ok{partnerID=u.ID}
  rows,e:=s.db.QueryContext(r.Context(),`SELECT t.id::text,t.name,t.engine,t.status,t.config,t.created_at,t.updated_at,
  COALESCE((SELECT json_agg(json_build_object('node_id',e.node_id,'node_name',n.name,'side',e.side,'address',host(e.address),'port',e.port) ORDER BY e.side) FROM tunnel_endpoints e JOIN nodes n ON n.id=e.node_id WHERE e.tunnel_id=t.id),'[]'::json)
- FROM tunnels t ORDER BY t.created_at DESC`)
+ FROM tunnels t WHERE ($1::text IS NULL OR t.owner_user_id=$1::uuid OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1::uuid AND a.resource_type='tunnel' AND a.resource_id=t.id::text)) ORDER BY t.created_at DESC`, partnerID)
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not load tunnels"});return};defer rows.Close()
  items:=make([]map[string]any,0)
  for rows.Next(){var id,name,engine,status string;var cfg,endpoints []byte;var created,updated time.Time;if e:=rows.Scan(&id,&name,&engine,&status,&cfg,&created,&updated,&endpoints);e!=nil{writeJSON(w,500,map[string]string{"error":"could not read tunnels"});return};var config,endpointData any;_=json.Unmarshal(cfg,&config);_=json.Unmarshal(endpoints,&endpointData);items=append(items,map[string]any{"id":id,"name":name,"engine":engine,"status":status,"config":config,"endpoints":endpointData,"created_at":created,"updated_at":updated})}
@@ -89,7 +90,7 @@ func (s *Server) listTunnels(w http.ResponseWriter,r *http.Request) {
 }
 
 func (s *Server) createTunnel(w http.ResponseWriter,r *http.Request) {
- if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ partnerUser,partnerAllowed:=s.authorizedTunnelManager(r);if !partnerAllowed{writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
  var q tunnelCreateRequest
  if e:=json.NewDecoder(http.MaxBytesReader(w,r.Body,65536)).Decode(&q);e!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
  q.Name=strings.TrimSpace(q.Name);q.Engine=strings.ToLower(strings.TrimSpace(q.Engine))
@@ -101,12 +102,19 @@ func (s *Server) createTunnel(w http.ResponseWriter,r *http.Request) {
  feature,ok:=features[q.Engine];if !ok{writeJSON(w,400,map[string]string{"error":"unsupported tunnel engine"});return}
  enabled,e:=s.featureEnabled(r,feature);if e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":feature});return}
  cfg:=q.Config;if len(cfg)==0{cfg=[]byte("{}")};if !json.Valid(cfg){writeJSON(w,400,map[string]string{"error":"config must be valid JSON"});return}
+ if partnerUser.ID!="" {
+  if !s.partnerHasResource(r,partnerUser.ID,"node",q.SourceNodeID)||!s.partnerHasResource(r,partnerUser.ID,"node",q.DestinationNodeID){writeJSON(w,403,map[string]string{"error":"both tunnel endpoints must be assigned to your partner account"});return}
+  var count,max int
+  if e=s.db.QueryRowContext(r.Context(),`SELECT count(*),p.max_tunnels FROM tunnels t CROSS JOIN partner_profiles p WHERE p.user_id=$1 AND (t.owner_user_id=$1 OR EXISTS(SELECT 1 FROM partner_resource_access a WHERE a.partner_user_id=$1 AND a.resource_type='tunnel' AND a.resource_id=t.id::text)) GROUP BY p.max_tunnels`,partnerUser.ID).Scan(&count,&max);e!=nil&&e!=sql.ErrNoRows{writeJSON(w,500,map[string]string{"error":"could not verify partner quota"});return}
+  if max>0&&count>=max{writeJSON(w,403,map[string]string{"error":"partner tunnel quota reached"});return}
+ }
  var sourceAddress,destinationAddress sql.NullString
  if e=s.db.QueryRowContext(r.Context(),"SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'",q.SourceNodeID).Scan(&sourceAddress);e!=nil{writeJSON(w,400,map[string]string{"error":"source server not found or disabled"});return}
  if e=s.db.QueryRowContext(r.Context(),"SELECT host(public_address) FROM nodes WHERE id=$1 AND status<>'disabled'",q.DestinationNodeID).Scan(&destinationAddress);e!=nil{writeJSON(w,400,map[string]string{"error":"destination server not found or disabled"});return}
  tx,e:=s.db.BeginTx(r.Context(),nil);if e!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var id string
- e=tx.QueryRowContext(r.Context(),"INSERT INTO tunnels(name,engine,status,config) VALUES($1,$2,'draft',$3::jsonb) RETURNING id::text",q.Name,q.Engine,string(cfg)).Scan(&id)
+ ownerID:=any(nil);if partnerUser.ID!=""{ownerID=partnerUser.ID}
+ e=tx.QueryRowContext(r.Context(),"INSERT INTO tunnels(name,engine,status,config,owner_user_id) VALUES($1,$2,'draft',$3::jsonb,$4) RETURNING id::text",q.Name,q.Engine,string(cfg),ownerID).Scan(&id)
  if e==nil{_,e=tx.ExecContext(r.Context(),"INSERT INTO tunnel_endpoints(tunnel_id,node_id,side,address,port) VALUES($1::uuid,$2,'local',NULLIF($3,'')::inet,NULLIF($4,0)),($1::uuid,$5,'remote',NULLIF($6,'')::inet,NULLIF($4,0))",id,q.SourceNodeID,sourceAddress.String,q.Port,q.DestinationNodeID,destinationAddress.String)}
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not save tunnel draft and endpoints"});return}
  _,_=tx.ExecContext(r.Context(),"INSERT INTO events(severity,event_type,payload) VALUES('info','tunnel.draft_created',jsonb_build_object('tunnel_id',$1,'engine',$2,'source_node_id',$3,'destination_node_id',$4))",id,q.Engine,q.SourceNodeID,q.DestinationNodeID)
