@@ -113,11 +113,15 @@ func applyInboundPolicyRoute(p map[string]any) error {
  ruleExists, err := inspectInboundPolicyRule(priority, markText, table)
  if err != nil { return err }
  if _, err = inspectInboundPolicyTable(table); err != nil { return err }
+ localState:=inboundPolicyLocalState{Mark:mark,Primary:inboundPolicyPath{TunnelID:stringField(p,"tunnel_id"),Interface:iface,PeerIP:peer},ActiveTunnelID:stringField(p,"tunnel_id")}
+ if localState.Primary.TunnelID=="" { localState.Primary.TunnelID=fmt.Sprintf("mark-%04x",mark);localState.ActiveTunnelID=localState.Primary.TunnelID }
+ if err=saveInboundPolicyLocalState(localState);err!=nil{return fmt.Errorf("persist local fail-closed policy state: %w",err)}
  if !ruleExists {
-  if err = runIP("-4", "rule", "add", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table); err != nil { return err }
+  if err = runIP("-4", "rule", "add", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table); err != nil { _=removeInboundPolicyLocalState(mark);return err }
  }
  if err = runIP("-4", "route", "replace", "default", "via", peer, "dev", iface, "table", table, "proto", "186"); err != nil {
   if !ruleExists { _ = runIP("-4", "rule", "del", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table) }
+  _=removeInboundPolicyLocalState(mark)
   return err
  }
  return nil
@@ -137,5 +141,6 @@ func removeInboundPolicyRoute(p map[string]any) error {
  if ruleExists {
   if err = runIP("-4", "rule", "del", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table); err != nil { return err }
  }
+ if err=removeInboundPolicyLocalState(mark);err!=nil{return fmt.Errorf("remove local fail-closed policy state: %w",err)}
  return nil
 }
