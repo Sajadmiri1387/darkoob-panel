@@ -113,7 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_node_commands_poll ON node_commands(node_id,statu
 ALTER TABLE node_commands DROP CONSTRAINT IF EXISTS node_commands_command_type_check;
 ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN (
  'health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove',
- 'gre_route_failover_check','inbound_policy_route_apply','inbound_policy_route_remove',
+ 'gre_route_failover_check','inbound_policy_route_apply','inbound_policy_route_remove','inbound_policy_route_failover_check',
  'wireguard_prepare','wireguard_apply','wireguard_verify','wireguard_rollback',
  'tcp_forward_apply','tcp_forward_rollback'
 ));
