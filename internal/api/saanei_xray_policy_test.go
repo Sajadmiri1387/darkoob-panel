@@ -57,3 +57,9 @@ func TestRemoveManagedXrayInboundPolicyRefusesForeignOutbound(t *testing.T) {
  raw := []byte(`{"inbounds":[{"tag":"in-443"}],"outbounds":[{"tag":"darkoob-egress-d001","protocol":"blackhole"}],"routing":{"rules":[]}}`)
  if _, err := removeManagedXrayInboundPolicy(raw,"in-443",0xD001); err == nil { t.Fatal("must not remove an outbound not owned by Darkoob") }
 }
+
+func TestAddManagedXrayInboundPolicyRequiresExistingInbound(t *testing.T) {
+ if _, err := addManagedXrayInboundPolicy(samplePolicyXrayConfig(), "missing-inbound", 0xD001); err == nil {
+  t.Fatal("must not create a policy for an inbound absent from the Xray config")
+ }
+}
