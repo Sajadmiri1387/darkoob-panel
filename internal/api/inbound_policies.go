@@ -163,7 +163,7 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
  var id string
  err=tx.QueryRowContext(ctx,`INSERT INTO saanei_inbound_policies(panel_id,inbound_id,inbound_tag,node_id,mode,primary_tunnel_id,backup_tunnel_ids,fwmark,state,xray_status,agent_status,last_error)
  VALUES($1::uuid,$2,$3,$4,$5,NULLIF($6,'')::uuid,$7::jsonb,$8,'draft','not_applied','not_applied','')
- ON CONFLICT(panel_id,inbound_id) DO UPDATE SET inbound_tag=EXCLUDED.inbound_tag,node_id=EXCLUDED.node_id,mode=EXCLUDED.mode,primary_tunnel_id=EXCLUDED.primary_tunnel_id,backup_tunnel_ids=EXCLUDED.backup_tunnel_ids,fwmark=EXCLUDED.fwmark,state='draft',xray_status='not_applied',agent_status='not_applied',last_error='',updated_at=now()
+ ON CONFLICT(panel_id,inbound_id) DO UPDATE SET inbound_tag=EXCLUDED.inbound_tag,node_id=EXCLUDED.node_id,mode=EXCLUDED.mode,primary_tunnel_id=EXCLUDED.primary_tunnel_id,backup_tunnel_ids=EXCLUDED.backup_tunnel_ids,fwmark=EXCLUDED.fwmark,state='draft',xray_status='not_applied',agent_status='not_applied',last_error='',health_state='unknown',last_active_tunnel_id=NULL,last_health_check_at=NULL,next_health_check_at=now(),updated_at=now()
  RETURNING id::text`,panelID,inboundID,tag,nodeID,req.Mode,primary.ID,string(backupJSON),mark).Scan(&id)
  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not save inbound policy"});return }
  _,_=tx.ExecContext(ctx,`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','saanei.inbound_policy_drafted',$1,jsonb_build_object('panel_id',$2,'inbound_id',$3,'mode',$4))`,nodeID,panelID,inboundID,req.Mode)
