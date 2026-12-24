@@ -141,7 +141,7 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not read panel response"});return}
  var envelope saaneiEnvelope
  if err=json.Unmarshal(body,&envelope);err!=nil||!envelope.Success{writeJSON(w,502,map[string]string{"error":"panel returned an invalid inbound list"});return}
- _,clientData,err:=findSaaneiClient(envelope.Obj,email)
+ inboundID,clientData,err:=findSaaneiClient(envelope.Obj,email)
  if err!=nil{writeJSON(w,404,map[string]string{"error":err.Error()});return}
  if q.Enable!=nil{clientData["enable"]=*q.Enable}
  if q.ExpiryTime!=nil{clientData["expiryTime"]=*q.ExpiryTime}
@@ -153,7 +153,7 @@ func (s *Server) updateSaaneiClient(w http.ResponseWriter,r *http.Request){
  if saaneiEndpointMissing(resp){
   clientID:=saaneiLegacyClientID(clientData)
   if clientID==""{writeJSON(w,502,map[string]string{"error":"legacy panel client has no usable identifier"});return}
-  resp,err=saaneiLegacyUpdateClientRequest(ctx,client,base,csrf,0,clientID,clientData)
+  resp,err=saaneiLegacyUpdateClientRequest(ctx,client,base,csrf,inboundID,clientID,clientData)
   if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach legacy client update API"});return}
  }
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
