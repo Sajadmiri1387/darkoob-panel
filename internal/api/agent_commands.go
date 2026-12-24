@@ -174,6 +174,7 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
   if e:=tx.QueryRowContext(r.Context(),`SELECT count(*),count(*) FILTER(WHERE status IN ('succeeded','failed')),count(*) FILTER(WHERE status='succeeded'),count(*) FILTER(WHERE status='failed') FROM node_commands WHERE command_type='gre_rollback' AND payload->>'tunnel_id'=$1`,meta.TunnelID).Scan(&total,&done,&succeeded,&failed);e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify GRE rollback"});return}
   if total>=2&&done==total{state:="failed";if failed>0{state="degraded"};if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status=$2,updated_at=now() WHERE id=$1::uuid AND status='rolling_back'`,meta.TunnelID,state);e!=nil{writeJSON(w,500,map[string]string{"error":"could not finalize GRE rollback"});return}}
  }
+ if strings.HasPrefix(commandType,"inbound_policy_route_") { if e:=s.processInboundPolicyCommandAck(r.Context(),tx,nodeID,commandType,req.Status,payload,req.Result);e!=nil{writeJSON(w,500,map[string]string{"error":"could not update inbound policy command state"});return} }
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit command acknowledgement"});return}
  writeJSON(w,http.StatusOK,map[string]any{"id":id,"status":req.Status,"command_type":commandType})
 }
