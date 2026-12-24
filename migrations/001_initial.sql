@@ -307,3 +307,16 @@ CREATE INDEX IF NOT EXISTS idx_tunnel_sale_codes_status ON tunnel_sale_codes(sta
 
 ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL;
 ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS last_ip TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS partner_client_allocations (
+ partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
+ panel_id UUID NOT NULL REFERENCES saanei_panels(id) ON DELETE CASCADE,
+ client_email TEXT NOT NULL,
+ inbound_id BIGINT NOT NULL,
+ allocated_gb NUMERIC(18,3) NOT NULL CHECK(allocated_gb>0),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(panel_id,client_email),
+ UNIQUE(partner_user_id,panel_id,client_email)
+);
+CREATE INDEX IF NOT EXISTS idx_partner_client_allocations_owner ON partner_client_allocations(partner_user_id,created_at DESC);
