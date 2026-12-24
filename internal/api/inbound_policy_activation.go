@@ -6,11 +6,17 @@ import (
  "encoding/json"
  "errors"
  "net/http"
+ "os"
  "strings"
  "time"
 )
 
+func inboundPolicyExecutionEnabled() bool {
+ return strings.EqualFold(strings.TrimSpace(os.Getenv("DARKOOB_INBOUND_POLICY_EXECUTION_ENABLED")),"true")
+}
+
 func (s *Server) applyInboundPolicy(w http.ResponseWriter,r *http.Request) {
+ if !inboundPolicyExecutionEnabled() { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"Live per-inbound routing is disabled until Linux namespace and live Saanei acceptance tests pass. Draft policies can still be saved."});return }
  if !s.authorizedOperator(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"});return }
  panelID:=strings.TrimSpace(r.PathValue("id"));inboundID:=strings.TrimSpace(r.PathValue("inboundID"))
  if !parsePolicyInboundID(inboundID) { writeJSON(w,400,map[string]string{"error":"inbound ID must be a positive integer"});return }
