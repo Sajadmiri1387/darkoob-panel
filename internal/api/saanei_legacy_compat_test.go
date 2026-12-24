@@ -33,3 +33,8 @@ func TestSaaneiEndpointMissingDetection(t *testing.T){
  response:=&http.Response{StatusCode:http.StatusBadGateway,Body:io.NopCloser(strings.NewReader("error"))}
  if saaneiEndpointMissing(response){t.Fatal("502 should not be treated as a missing endpoint")}
 }
+
+func TestSaaneiClientIdentifierValidation(t *testing.T) {
+ for _,value:=range []string{"1234567890","user@example.com","darkoob.user+iran","test_name-01"}{if !validSaaneiClientEmail(value){t.Errorf("valid client identifier rejected: %q",value)}}
+ for _,value:=range []string{"","has space","bad/path","bad?query","line\nbreak"}{if validSaaneiClientEmail(value){t.Errorf("unsafe client identifier accepted: %q",value)}}
+}
