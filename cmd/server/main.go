@@ -155,7 +155,7 @@ ALTER TABLE tunnel_routes ADD CONSTRAINT tunnel_routes_failover_state_check CHEC
 
 
 ALTER TABLE node_commands DROP CONSTRAINT IF EXISTS node_commands_command_type_check;
-ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove','gre_route_failover_check','wireguard_prepare','wireguard_apply','wireguard_verify','wireguard_rollback','tcp_forward_apply','tcp_forward_rollback'));
+ALTER TABLE node_commands ADD CONSTRAINT node_commands_command_type_check CHECK (command_type IN ('health_probe','gre_apply','gre_verify','gre_rollback','gre_route_apply','gre_route_remove','gre_route_failover_check','inbound_policy_route_apply','inbound_policy_route_remove','inbound_policy_route_failover_check','wireguard_prepare','wireguard_apply','wireguard_verify','wireguard_rollback','tcp_forward_apply','tcp_forward_rollback'));
 CREATE TABLE IF NOT EXISTS node_metrics (id BIGSERIAL PRIMARY KEY,node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,cpu_percent DOUBLE PRECISION NOT NULL DEFAULT 0,memory_total_bytes BIGINT NOT NULL DEFAULT 0,memory_used_bytes BIGINT NOT NULL DEFAULT 0,network_rx_bytes BIGINT NOT NULL DEFAULT 0,network_tx_bytes BIGINT NOT NULL DEFAULT 0,recorded_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS idx_node_metrics_latest ON node_metrics(node_id,recorded_at DESC);
 CREATE TABLE IF NOT EXISTS admin_sessions (
@@ -319,6 +319,43 @@ CREATE TABLE IF NOT EXISTS tunnel_sale_codes (
 CREATE INDEX IF NOT EXISTS idx_tunnel_sale_codes_status ON tunnel_sale_codes(status,expires_at,created_at DESC);
 ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS node_id TEXT REFERENCES nodes(id) ON DELETE SET NULL;
 ALTER TABLE cloudflare_connections ADD COLUMN IF NOT EXISTS last_ip TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS saanei_inbound_policies (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ panel_id UUID NOT NULL REFERENCES saanei_panels(id) ON DELETE CASCADE,
+ inbound_id BIGINT NOT NULL CHECK(inbound_id>0),
+ inbound_tag TEXT NOT NULL,
+ node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE RESTRICT,
+ mode TEXT NOT NULL CHECK(mode IN ('direct','gre')),
+ primary_tunnel_id UUID REFERENCES tunnels(id) ON DELETE RESTRICT,
+ backup_tunnel_ids JSONB NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(backup_tunnel_ids)='array'),
+ fwmark INTEGER CHECK(fwmark BETWEEN 53248 AND 53503),
+ state TEXT NOT NULL DEFAULT 'draft' CHECK(state IN ('draft','applying','active','degraded','removing','failed')),
+ xray_status TEXT NOT NULL DEFAULT 'not_applied',
+ xray_error TEXT NOT NULL DEFAULT '',
+ last_xray_check_at TIMESTAMPTZ,
+ next_xray_check_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ agent_status TEXT NOT NULL DEFAULT 'not_applied',
+ last_error TEXT NOT NULL DEFAULT '',
+ health_state TEXT NOT NULL DEFAULT 'unknown',
+ primary_recovery_count INTEGER NOT NULL DEFAULT 0 CHECK(primary_recovery_count BETWEEN 0 AND 3),
+ last_active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL,
+ last_health_check_at TIMESTAMPTZ,
+ next_health_check_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ UNIQUE(panel_id,inbound_id),
+ CHECK((mode='direct' AND primary_tunnel_id IS NULL AND fwmark IS NULL AND backup_tunnel_ids='[]'::jsonb) OR (mode='gre' AND primary_tunnel_id IS NOT NULL AND fwmark IS NOT NULL))
+);
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS xray_error TEXT NOT NULL DEFAULT '';
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_xray_check_at TIMESTAMPTZ;
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS next_xray_check_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS health_state TEXT NOT NULL DEFAULT 'unknown';
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS primary_recovery_count INTEGER NOT NULL DEFAULT 0 CHECK(primary_recovery_count BETWEEN 0 AND 3);
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_active_tunnel_id UUID REFERENCES tunnels(id) ON DELETE SET NULL;
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS last_health_check_at TIMESTAMPTZ;
+ALTER TABLE saanei_inbound_policies ADD COLUMN IF NOT EXISTS next_health_check_at TIMESTAMPTZ NOT NULL DEFAULT now();
+CREATE UNIQUE INDEX IF NOT EXISTS idx_saanei_inbound_policy_node_mark ON saanei_inbound_policies(node_id,fwmark) WHERE fwmark IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_saanei_inbound_policy_panel ON saanei_inbound_policies(panel_id,created_at DESC);
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
 	for _, statement := range strings.Split(migration, ";") {

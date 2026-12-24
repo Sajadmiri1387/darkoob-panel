@@ -19,7 +19,7 @@ import (
  "time"
 )
 
-const agentVersion = "0.11.0"
+const agentVersion = "0.14.0"
 
 type nodeInfo struct { ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"`; CPUPercent float64 `json:"cpu_percent"`; MemoryTotal uint64 `json:"memory_total_bytes"`; MemoryUsed uint64 `json:"memory_used_bytes"`; NetworkRX uint64 `json:"network_rx_bytes"`; NetworkTX uint64 `json:"network_tx_bytes"`; AgentVersion string `json:"agent_version"`; PublicAddress string `json:"public_address"` }
 type enrollRequest struct { Token string `json:"token"`; ID string `json:"id"`; Name string `json:"name"`; OS string `json:"os"`; Arch string `json:"arch"` }
@@ -27,6 +27,11 @@ type enrollResponse struct { NodeToken string `json:"node_token"`; Error string 
 type agentCommand struct { ID int64 `json:"id"`; Type string `json:"type"`; Payload map[string]any `json:"payload"`; LeaseToken string `json:"lease_token"`; ExpiresAt time.Time `json:"expires_at"` }
 
 func main() {
+ if len(os.Args)>1&&os.Args[1]=="--restore-inbound-policy-guards" {
+  if err:=restoreInboundPolicyRouteGuards();err!=nil{log.Fatalf("restore inbound policy guards: %v",err)}
+  log.Print("Inbound policy fail-closed boot guards restored.")
+  return
+ }
  apiURL:=strings.TrimRight(os.Getenv("CONTROL_PLANE_URL"),"/")
  token,id,name:=os.Getenv("NODE_TOKEN"),os.Getenv("NODE_ID"),os.Getenv("NODE_NAME")
  enrollment:=os.Getenv("ENROLLMENT_TOKEN")
@@ -35,6 +40,7 @@ func main() {
  if apiURL==""||id==""||name=="" {log.Fatal("CONTROL_PLANE_URL, NODE_ID and NODE_NAME are required")}
  client:=&http.Client{Timeout:10*time.Second}
  info:=nodeInfo{ID:id,Name:name,OS:runtime.GOOS,Arch:runtime.GOARCH,AgentVersion:agentVersion}
+ if err:=restoreInboundPolicyRouteGuards();err!=nil{log.Printf("inbound policy startup guard warning: %v",err)}
  if err:=restoreWireGuardState();err!=nil{log.Printf("WireGuard startup recovery warning: %v",err)}
  if err:=restoreTCPForwardState();err!=nil{log.Printf("TCP forward startup recovery warning: %v",err)}
  if token=="" {
@@ -119,6 +125,12 @@ func pollAndRunOneCommand(client *http.Client,apiURL,token string,info nodeInfo)
   if err:=applyGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_installed"}
  case "gre_route_remove":
   if err:=removeGRERoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="gre_route_removed"}
+ case "inbound_policy_route_apply":
+  if err:=applyInboundPolicyRoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="inbound_policy_route_installed"}
+ case "inbound_policy_route_remove":
+  if err:=removeInboundPolicyRoute(cmd.Payload);err!=nil {status="failed";result["error"]=err.Error()} else {result["health"]="inbound_policy_route_removed"}
+ case "inbound_policy_route_failover_check":
+  failoverResult,err:=checkInboundPolicyRouteFailover(cmd.Payload);if err!=nil{status="failed";result["error"]=err.Error()}else{for k,v:=range failoverResult{result[k]=v}}
  case "gre_route_failover_check":
   failoverResult,err:=checkGRERouteFailover(cmd.Payload);if err!=nil{status="failed";result["error"]=err.Error()}else{for k,v:=range failoverResult{result[k]=v}}
  case "wireguard_prepare":

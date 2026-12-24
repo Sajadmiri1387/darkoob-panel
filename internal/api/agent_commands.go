@@ -174,6 +174,7 @@ func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
   if e:=tx.QueryRowContext(r.Context(),`SELECT count(*),count(*) FILTER(WHERE status IN ('succeeded','failed')),count(*) FILTER(WHERE status='succeeded'),count(*) FILTER(WHERE status='failed') FROM node_commands WHERE command_type='gre_rollback' AND payload->>'tunnel_id'=$1`,meta.TunnelID).Scan(&total,&done,&succeeded,&failed);e!=nil{writeJSON(w,500,map[string]string{"error":"could not verify GRE rollback"});return}
   if total>=2&&done==total{state:="failed";if failed>0{state="degraded"};if _,e:=tx.ExecContext(r.Context(),`UPDATE tunnels SET status=$2,updated_at=now() WHERE id=$1::uuid AND status='rolling_back'`,meta.TunnelID,state);e!=nil{writeJSON(w,500,map[string]string{"error":"could not finalize GRE rollback"});return}}
  }
+ if strings.HasPrefix(commandType,"inbound_policy_route_") { if e:=s.processInboundPolicyCommandAck(r.Context(),tx,nodeID,commandType,req.Status,payload,req.Result);e!=nil{writeJSON(w,500,map[string]string{"error":"could not update inbound policy command state"});return} }
  if err=tx.Commit();err!=nil{writeJSON(w,500,map[string]string{"error":"could not commit command acknowledgement"});return}
  writeJSON(w,http.StatusOK,map[string]any{"id":id,"status":req.Status,"command_type":commandType})
 }
@@ -194,7 +195,15 @@ func (s *Server) expireTunnelCommands(ctx context.Context) error {
  wireguardDegraded:=map[string]bool{}
  for _,e:=range all{
   var p struct{TunnelID string `json:"tunnel_id"`;Interface string `json:"interface"`}
-  _=json.Unmarshal(e.payload,&p);if p.TunnelID==""{continue}
+  _=json.Unmarshal(e.payload,&p)
+  if strings.HasPrefix(e.kind,"inbound_policy_route_") {
+   var policyMeta map[string]any;_=json.Unmarshal(e.payload,&policyMeta);policyID,_:=policyMeta["policy_id"].(string)
+   if policyID!="" {
+    if e.kind=="inbound_policy_route_failover_check" { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET health_state='check_expired',primary_recovery_count=0,last_error='Agent health-check command expired',next_health_check_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND state='active'",policyID);err!=nil{return err} } else { if _,err=tx.ExecContext(ctx,"UPDATE saanei_inbound_policies SET state='degraded',agent_status='command_expired',last_error='Agent route command expired without acknowledgement; verify host state before retrying',updated_at=now() WHERE id=$1::uuid AND state IN ('applying','removing')",policyID);err!=nil{return err} }
+   }
+   continue
+  }
+  if p.TunnelID==""{continue}
   if e.kind=="gre_apply"||e.kind=="gre_verify"{rollback[p.TunnelID]=p.Interface}
   if e.kind=="gre_rollback"{degraded[p.TunnelID]=true}
   if e.kind=="wireguard_prepare"||e.kind=="wireguard_apply"||e.kind=="wireguard_verify"{wireguardRollback[p.TunnelID]=p.Interface}

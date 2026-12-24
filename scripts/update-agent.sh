@@ -46,9 +46,9 @@ if [[ ! "$effective_url" =~ /releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)/ ]]; th
   exit 1
 fi
 release_tag="${BASH_REMATCH[1]}"
-minimum_tag="v0.10.0"
+minimum_tag="v0.14.0"
 if [[ "$(printf '%s\n' "$minimum_tag" "$release_tag" | sort -V | head -n1)" != "$minimum_tag" ]]; then
-  echo "Agent release $release_tag is too old; Darkoob requires $minimum_tag or newer." >&2
+  echo "Agent release $release_tag is too old; Darkoob requires Agent $minimum_tag or newer for inbound policy boot recovery." >&2
   exit 1
 fi
 curl -fsSL "$base/SHA256SUMS" -o "$TMP/SHA256SUMS"
@@ -63,7 +63,50 @@ cat > /etc/systemd/system/darkoob-agent.service.d/10-network-capabilities.conf <
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 UNIT
+if ! grep -q '^DARKOOB_AGENT_STATE_DIR=' /etc/darkoob-agent/agent.env; then
+  echo 'DARKOOB_AGENT_STATE_DIR=/var/lib/darkoob-agent' >> /etc/darkoob-agent/agent.env
+fi
+cat > /etc/systemd/system/darkoob-policy-guard.service <<'UNIT'
+[Unit]
+Description=Darkoob inbound policy fail-closed boot guard
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/darkoob-agent/agent.env
+ExecStart=/usr/local/bin/darkoob-agent --restore-inbound-policy-guards
+RemainAfterExit=yes
+
+[Install]
+WantedBy=network-pre.target
+UNIT
+guard_xray_unit() {
+  local unit="$1"
+  systemctl cat "$unit" >/dev/null 2>&1 || return 0
+  install -d -o root -g root -m 0755 "/etc/systemd/system/$unit.d"
+  cat > "/etc/systemd/system/$unit.d/20-darkoob-policy-guard.conf" <<'UNIT'
+[Unit]
+Requires=darkoob-policy-guard.service
+After=darkoob-policy-guard.service
+UNIT
+}
+
+# Cover the common Saanei service names and custom units whose ExecStart
+# launches the Xray binary directly.
+for unit in x-ui.service 3x-ui.service xray.service; do
+  guard_xray_unit "$unit"
+done
+while IFS= read -r unit; do
+  exec_start="$(systemctl show --property=ExecStart --value "$unit" 2>/dev/null || true)"
+  if [[ "$exec_start" =~ (^|[[:space:]/])xray([[:space:];}]|$) ]]; then
+    guard_xray_unit "$unit"
+  fi
+done < <(systemctl list-unit-files --type=service --no-legend --no-pager | awk '$1 ~ /\.service$/ {print $1}')
 systemctl daemon-reload
+systemctl enable darkoob-policy-guard.service
+systemctl start darkoob-policy-guard.service
 systemctl restart "$SERVICE"
 healthy=0
 for _ in $(seq 1 15); do

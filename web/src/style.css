@@ -1609,3 +1609,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent)!important;o
 .saanei-build-mode button.selected{border-color:var(--line-strong);background:var(--surface);color:var(--text);box-shadow:0 2px 8px #0002}
 .saanei-reality-form .partner-provisioning-note{grid-column:1/-1}
 @media(max-width:620px){.saanei-build-mode{flex-direction:column}.saanei-build-mode button{width:100%}}
+
+/* Per-inbound egress policy editor */
+.saanei-policy-editor{display:grid;gap:10px;margin:12px 0 14px;padding:14px;border:1px solid var(--line,rgba(148,163,184,.18));border-radius:14px;background:rgba(15,23,42,.28)}
+.saanei-policy-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.saanei-policy-title b{font-size:13px;color:var(--text-primary,#e5e7eb)}
+.saanei-policy-title span,.saanei-policy-editor>small{font-size:11px;color:var(--text-muted,#94a3b8)}
+.saanei-policy-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;align-items:center}
+.saanei-policy-fields select,.saanei-policy-fields input{width:100%;min-width:0;min-height:38px;border:1px solid var(--line,rgba(148,163,184,.2));border-radius:9px;padding:8px 10px;background:var(--surface-2,#111827);color:var(--text-primary,#e5e7eb);font:inherit;font-size:12px}
+.saanei-policy-fields select[multiple]{min-height:74px}
+.saanei-policy-fields button{min-height:38px;white-space:nowrap}
+@media(max-width:640px){.saanei-policy-fields{grid-template-columns:1fr}.saanei-policy-editor{padding:11px}}
