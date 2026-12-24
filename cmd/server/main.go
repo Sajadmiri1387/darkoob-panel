@@ -254,7 +254,7 @@ CREATE INDEX IF NOT EXISTS idx_partner_sales_customer ON partner_sales(customer_
 CREATE TABLE IF NOT EXISTS partner_ledger (
  id BIGSERIAL PRIMARY KEY,
  partner_user_id UUID NOT NULL REFERENCES partner_profiles(user_id) ON DELETE CASCADE,
- entry_type TEXT NOT NULL CHECK(entry_type IN ('sale','adjustment')),
+ entry_type TEXT NOT NULL CHECK(entry_type IN ('sale','adjustment','payout')),
  wallet_delta NUMERIC(18,2) NOT NULL DEFAULT 0,
  commission_delta NUMERIC(18,2) NOT NULL DEFAULT 0,
  wallet_balance_after NUMERIC(18,2) NOT NULL,
@@ -264,6 +264,9 @@ CREATE TABLE IF NOT EXISTS partner_ledger (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_partner_ledger_owner_date ON partner_ledger(partner_user_id,created_at DESC,id DESC);
+ALTER TABLE partner_ledger DROP CONSTRAINT IF EXISTS partner_ledger_entry_type_check;
+ALTER TABLE partner_ledger ADD CONSTRAINT partner_ledger_entry_type_check CHECK(entry_type IN ('sale','adjustment','payout'));
+
 
 INSERT INTO panel_settings(singleton,product_name) VALUES(true,'پنل دارکوب') ON CONFLICT(singleton) DO NOTHING;
 `
