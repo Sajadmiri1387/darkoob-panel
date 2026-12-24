@@ -54,20 +54,55 @@ func validateInboundPolicyRoute(p map[string]any) (iface, peer string, mark uint
  return
 }
 
+// routeTableIsDarkoobOwned validates every route in the reserved table. Looking
+// only at the default route would allow an unrelated prefix route to be hidden
+// in the same table and later affected by a policy rule.
+func routeTableIsDarkoobOwned(output string) error {
+ for _, line := range strings.Split(output, "\n") {
+  fields := strings.Fields(strings.TrimSpace(line))
+  if len(fields) == 0 { continue }
+  owned := false
+  for i := 0; i+1 < len(fields); i++ {
+   if fields[i] == "proto" && fields[i+1] == "186" { owned = true; break }
+  }
+  if !owned {
+   return fmt.Errorf("routing table contains a route not owned by Darkoob: %s", strings.TrimSpace(line))
+  }
+ }
+ return nil
+}
+
 func inspectInboundPolicyRule(priority, mark, table string) (bool, error) {
  out, err := exec.Command("ip", "-4", "rule", "show").CombinedOutput()
  if err != nil { return false, fmt.Errorf("could not inspect policy rules: %s", strings.TrimSpace(string(out))) }
  parsedMark, parseErr := strconv.ParseUint(mark, 10, 32)
  if parseErr != nil { return false, fmt.Errorf("invalid fwmark during rule inspection") }
- expected := fmt.Sprintf("fwmark 0x%x/0xffffffff lookup %s", parsedMark, table)
+ expected := []string{"fwmark", fmt.Sprintf("0x%x/0xffffffff", parsedMark), "lookup", table}
  for _, line := range strings.Split(string(out), "\n") {
-  line = strings.TrimSpace(line)
-  if !strings.HasPrefix(line, priority+":") { continue }
-  normalized := strings.Join(strings.Fields(line), " ")
-  if strings.Contains(normalized, expected) { return true, nil }
+  fields := strings.Fields(strings.TrimSpace(line))
+  if len(fields) == 0 || !strings.HasPrefix(fields[0], priority+":") { continue }
+  found := false
+  for i := 1; i+len(expected) <= len(fields); i++ {
+   match := true
+   for j := range expected { if fields[i+j] != expected[j] { match = false; break } }
+   if match { found = true; break }
+  }
+  if found { return true, nil }
   return false, fmt.Errorf("policy rule priority %s is occupied; refusing to overwrite it", priority)
  }
  return false, nil
+}
+
+func inspectInboundPolicyTable(table string) (string, error) {
+ out, err := exec.Command("ip", "-4", "route", "show", "table", table).CombinedOutput()
+ if err != nil { return "", fmt.Errorf("could not inspect dedicated route table: %s", strings.TrimSpace(string(out))) }
+ route := strings.TrimSpace(string(out))
+ if route != "" {
+  if err := routeTableIsDarkoobOwned(route); err != nil {
+   return "", fmt.Errorf("dedicated table %s: %w", table, err)
+  }
+ }
+ return route, nil
 }
 
 func applyInboundPolicyRoute(p map[string]any) error {
@@ -77,12 +112,7 @@ func applyInboundPolicyRoute(p map[string]any) error {
  markText := strconv.FormatUint(uint64(mark), 10)
  ruleExists, err := inspectInboundPolicyRule(priority, markText, table)
  if err != nil { return err }
- out, err := exec.Command("ip", "-4", "route", "show", "table", table, "default").CombinedOutput()
- if err != nil { return fmt.Errorf("could not inspect dedicated route table: %s", strings.TrimSpace(string(out))) }
- route := strings.TrimSpace(string(out))
- if route != "" && !strings.Contains(route, "proto 186") {
-  return fmt.Errorf("dedicated table %s contains a route not owned by Darkoob", table)
- }
+ if _, err = inspectInboundPolicyTable(table); err != nil { return err }
  if !ruleExists {
   if err = runIP("-4", "rule", "add", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table); err != nil { return err }
  }
@@ -97,15 +127,11 @@ func removeInboundPolicyRoute(p map[string]any) error {
  _, _, mark, table, priority, err := validateInboundPolicyRoute(p)
  if err != nil { return err }
  markText := strconv.FormatUint(uint64(mark), 10)
- out, err := exec.Command("ip", "-4", "route", "show", "table", table, "default").CombinedOutput()
- if err != nil { return fmt.Errorf("could not inspect dedicated route table during removal: %s", strings.TrimSpace(string(out))) }
- route := strings.TrimSpace(string(out))
- if route != "" && !strings.Contains(route, "proto 186") {
-  return fmt.Errorf("route table %s is not owned by Darkoob; refusing to alter it", table)
- }
+ route, err := inspectInboundPolicyTable(table)
+ if err != nil { return err }
  ruleExists, err := inspectInboundPolicyRule(priority, markText, table)
  if err != nil { return err }
- if route != "" {
+ if strings.TrimSpace(route) != "" {
   if err = runIP("-4", "route", "del", "default", "table", table, "proto", "186"); err != nil { return err }
  }
  if ruleExists {
