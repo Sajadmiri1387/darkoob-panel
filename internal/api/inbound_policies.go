@@ -82,7 +82,7 @@ func (s *Server) listInboundPolicies(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r) { writeJSON(w,401,map[string]string{"error":"unauthorized"}); return }
  panelID:=strings.TrimSpace(r.PathValue("id"))
  if u,ok:=s.partnerSession(r);ok&&!s.partnerHasResource(r,u.ID,"saanei_panel",panelID) { writeJSON(w,403,map[string]string{"error":"panel is not assigned to your account"}); return }
- rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,panel_id::text,inbound_id,inbound_tag,node_id,mode,COALESCE(primary_tunnel_id::text,''),backup_tunnel_ids,fwmark,state,xray_status,agent_status,COALESCE(last_error,''),health_state,COALESCE(last_active_tunnel_id::text,''),last_health_check_at,created_at,updated_at
+ rows,err:=s.db.QueryContext(r.Context(),`SELECT id::text,panel_id::text,inbound_id,inbound_tag,node_id,mode,COALESCE(primary_tunnel_id::text,''),backup_tunnel_ids,fwmark,state,xray_status,agent_status,COALESCE(last_error,''),health_state,COALESCE(last_active_tunnel_id::text,''),primary_recovery_count,last_health_check_at,created_at,updated_at
  FROM saanei_inbound_policies WHERE panel_id=$1::uuid ORDER BY created_at DESC`,panelID)
  if err!=nil { writeJSON(w,500,map[string]string{"error":"could not load inbound policies"}); return }
  defer rows.Close()
@@ -91,16 +91,17 @@ func (s *Server) listInboundPolicies(w http.ResponseWriter,r *http.Request) {
   var id,pid,inboundID,tag,node,mode,primary,state,xrayStatus,agentStatus,lastError,healthState,lastActiveTunnel string
   var backups []byte
   var mark sql.NullInt64
+  var recoveryCount int
   var lastHealthCheck sql.NullTime
   var created,updated time.Time
-  if err=rows.Scan(&id,&pid,&inboundID,&tag,&node,&mode,&primary,&backups,&mark,&state,&xrayStatus,&agentStatus,&lastError,&healthState,&lastActiveTunnel,&lastHealthCheck,&created,&updated);err!=nil { writeJSON(w,500,map[string]string{"error":"could not read inbound policies"}); return }
+  if err=rows.Scan(&id,&pid,&inboundID,&tag,&node,&mode,&primary,&backups,&mark,&state,&xrayStatus,&agentStatus,&lastError,&healthState,&lastActiveTunnel,&recoveryCount,&lastHealthCheck,&created,&updated);err!=nil { writeJSON(w,500,map[string]string{"error":"could not read inbound policies"}); return }
   var backupIDs any=[]string{}
   _=json.Unmarshal(backups,&backupIDs)
   var markValue any
   if mark.Valid { markValue=mark.Int64 }
   var lastCheck any
   if lastHealthCheck.Valid { lastCheck=lastHealthCheck.Time }
-  items=append(items,map[string]any{"id":id,"panel_id":pid,"inbound_id":inboundID,"inbound_tag":tag,"node_id":node,"mode":mode,"primary_tunnel_id":primary,"backup_tunnel_ids":backupIDs,"fwmark":markValue,"state":state,"xray_status":xrayStatus,"agent_status":agentStatus,"last_error":lastError,"health_state":healthState,"last_active_tunnel_id":lastActiveTunnel,"last_health_check_at":lastCheck,"applied":state=="active","created_at":created,"updated_at":updated})
+  items=append(items,map[string]any{"id":id,"panel_id":pid,"inbound_id":inboundID,"inbound_tag":tag,"node_id":node,"mode":mode,"primary_tunnel_id":primary,"backup_tunnel_ids":backupIDs,"fwmark":markValue,"state":state,"xray_status":xrayStatus,"agent_status":agentStatus,"last_error":lastError,"health_state":healthState,"last_active_tunnel_id":lastActiveTunnel,"primary_recovery_count":recoveryCount,"primary_recovery_required":3,"last_health_check_at":lastCheck,"applied":state=="active","created_at":created,"updated_at":updated})
  }
  if err=rows.Err();err!=nil { writeJSON(w,500,map[string]string{"error":"could not read inbound policies"}); return }
  writeJSON(w,200,map[string]any{"items":items,"execution_enabled":false,"notice":"Policies are stored as drafts only. Live Xray/Agent apply is disabled until the versioned Saanei adapter and rollback workflow pass acceptance tests."})
@@ -165,9 +166,10 @@ func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
  var id string
  err=tx.QueryRowContext(ctx,`INSERT INTO saanei_inbound_policies(panel_id,inbound_id,inbound_tag,node_id,mode,primary_tunnel_id,backup_tunnel_ids,fwmark,state,xray_status,agent_status,last_error)
  VALUES($1::uuid,$2,$3,$4,$5,NULLIF($6,'')::uuid,$7::jsonb,$8,'draft','not_applied','not_applied','')
- ON CONFLICT(panel_id,inbound_id) DO UPDATE SET inbound_tag=EXCLUDED.inbound_tag,node_id=EXCLUDED.node_id,mode=EXCLUDED.mode,primary_tunnel_id=EXCLUDED.primary_tunnel_id,backup_tunnel_ids=EXCLUDED.backup_tunnel_ids,fwmark=EXCLUDED.fwmark,state='draft',xray_status='not_applied',agent_status='not_applied',last_error='',health_state='unknown',last_active_tunnel_id=NULL,last_health_check_at=NULL,next_health_check_at=now(),updated_at=now()
+ ON CONFLICT(panel_id,inbound_id) DO UPDATE SET inbound_tag=EXCLUDED.inbound_tag,node_id=EXCLUDED.node_id,mode=EXCLUDED.mode,primary_tunnel_id=EXCLUDED.primary_tunnel_id,backup_tunnel_ids=EXCLUDED.backup_tunnel_ids,fwmark=EXCLUDED.fwmark,state='draft',xray_status='not_applied',agent_status='not_applied',last_error='',health_state='unknown',last_active_tunnel_id=NULL,primary_recovery_count=0,last_health_check_at=NULL,next_health_check_at=now(),updated_at=now()
+ WHERE saanei_inbound_policies.state IN ('draft','failed')
  RETURNING id::text`,panelID,inboundID,tag,nodeID,req.Mode,primary.ID,string(backupJSON),mark).Scan(&id)
- if err!=nil { writeJSON(w,500,map[string]string{"error":"could not save inbound policy"});return }
+ if errors.Is(err,sql.ErrNoRows) { writeJSON(w,409,map[string]string{"error":"remove the active policy and wait for Agent cleanup before editing it"});return };if err!=nil { writeJSON(w,500,map[string]string{"error":"could not save inbound policy"});return }
  _,_=tx.ExecContext(ctx,`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','saanei.inbound_policy_drafted',$1,jsonb_build_object('panel_id',$2,'inbound_id',$3,'mode',$4))`,nodeID,panelID,inboundID,req.Mode)
  if err=tx.Commit();err!=nil { writeJSON(w,500,map[string]string{"error":"could not commit inbound policy"});return }
  var markValue any;if mark.Valid{markValue=mark.Int64}
