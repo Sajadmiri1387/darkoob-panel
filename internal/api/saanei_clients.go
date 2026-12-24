@@ -3,7 +3,6 @@ package api
 import (
  "context"
  "crypto/rand"
- "database/sql"
  "encoding/hex"
  "encoding/json"
  "errors"
@@ -11,7 +10,6 @@ import (
  "io"
  "net/http"
  "net/url"
- "strconv"
  "strings"
  "time"
 )
@@ -66,7 +64,7 @@ func (s *Server) addSaaneiClient(w http.ResponseWriter,r *http.Request){
  if err!=nil{writeJSON(w,502,map[string]string{"error":"could not reach client API"});return}
  if err=saaneiMutationResult(resp);err!=nil{writeJSON(w,502,map[string]string{"error":err.Error()});return}
  w.Header().Set("Cache-Control","no-store")
- writeJSON(w,201,map[string]any{"status":"created","email":q.Email,"client_id":clientID,"message":"Client created on the Saanei panel."})
+ writeJSON(w,201,map[string]any{"status":"created","email":q.Email,"message":"Client created on the Saanei panel."})
 }
 
 func findSaaneiClient(inbounds json.RawMessage,email string)(int64,map[string]any,error){
