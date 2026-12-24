@@ -32,11 +32,25 @@ The first route manager applies selected IPv4 destination networks on the Iran-s
 
 Routes are currently installed on the Iran-side node only, with the remote GRE tunnel address as next hop. The optional backup must be another active GRE tunnel originating from the same Iran-side node. The remote network must be reachable through the outside-side server's existing routing configuration.
 
+## WireGuard over IPv4 — two-node encrypted tunnel
+
+The Linux Agent v0.9.0 supports a two-endpoint WireGuard deployment lifecycle:
+
+1. Both Agents generate independent private keys locally. The private key files are stored under the Agent data directory in `wireguard/`, mode 0600; only public keys are returned to the control plane.
+2. After both public keys are received, the control plane queues a typed apply command to each endpoint. Each Agent creates a `dkwgXXXXXXXX` interface, assigns its own IPv4 address, configures the peer public key and endpoint, and sets persistent keepalive to 25 seconds.
+3. Both endpoints use the configured UDP listen port. The outside endpoint is addressed by its public IPv4 address and the same UDP port.
+4. After both apply acknowledgements, each Agent initiates peer traffic and verifies a non-zero WireGuard latest-handshake timestamp. ICMP replies are not required for success.
+5. The tunnel becomes `active` only after both Agents report a completed handshake. Any apply, prepare, verification, or command-expiry failure triggers typed rollback on both nodes. Rollback removes the interface and the locally stored private key; incomplete rollback is marked `degraded`.
+
+The pairing flow requires both nodes online, public IPv4 addresses, Agent v0.9.0 or newer, Linux, `iproute2`, `wireguard-tools`, and `CAP_NET_ADMIN`. The installer and updater install `wireguard-tools`. Open the selected UDP listen port on both server firewalls and provider/security-group firewalls in both directions. The configured peer Allowed IP is restricted to one IPv4 /32 within the local tunnel subnet; arbitrary routed networks and default-route takeover are not enabled by this adapter.
+
+Private keys never leave their respective servers and are never written to the panel database or command payloads. The control plane stores only public keys inside the Agent command result records. This first WireGuard adapter does not configure LAN routes or change the default route.
+
 ## Remaining adapters
 
 | Engine | Planned role | Status |
 | --- | --- | --- |
-| WireGuard | Encrypted site-to-site and multi-hop links | Not implemented; disabled in UI and rejected by API |
+| WireGuard | Encrypted two-node IPv4 tunnel | Implemented in Agent v0.9.0; LAN routing and multi-hop are not included |
 | FRP | Reverse TCP/UDP forwarding | Not implemented; disabled in UI and rejected by API |
 | Backhaul | TCP/UDP relay transport | Not implemented; disabled in UI and rejected by API |
 | TCP Forward | Direct TCP port forwarding | Not implemented; disabled in UI and rejected by API |
