@@ -1,8 +1,12 @@
 package main
 
 import (
+	"io"
+	"net"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 )
 
 func validTCPForwardPayload() map[string]any {
@@ -47,4 +51,46 @@ func TestTCPForwardStatePathUsesDedicatedDirectory(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if filepath.Base(path) != "dktf1234abcd.json" { t.Fatalf("unexpected state path %q", path) }
 	if filepath.Base(filepath.Dir(path)) != "tcp-forward" { t.Fatalf("unexpected state directory %q", filepath.Dir(path)) }
+}
+
+func TestTCPForwardRelaysTrafficAndRollsBack(t *testing.T) {
+	tokenFile := filepath.Join(t.TempDir(), "node-token")
+	t.Setenv("DARKOOB_TOKEN_FILE", tokenFile)
+	target, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	defer target.Close()
+	targetPort := target.Addr().(*net.TCPAddr).Port
+	go func() {
+		for {
+			conn, acceptErr := target.Accept()
+			if acceptErr != nil { return }
+			go func(c net.Conn) { defer c.Close(); _, _ = io.Copy(c, c) }(conn)
+		}
+	}()
+	probe, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	listenPort := probe.Addr().(*net.TCPAddr).Port
+	_ = probe.Close()
+	if listenPort < 1024 { t.Skip("ephemeral port is privileged") }
+	payload := map[string]any{
+		"tunnel_id": "123e4567-e89b-12d3-a456-426614174000",
+		"forward_id": "dktf1234abcd",
+		"listen_port": float64(listenPort),
+		"target_host": "127.0.0.1",
+		"target_port": float64(targetPort),
+	}
+	if err := applyTCPForward(payload); err != nil { t.Fatalf("apply TCP forward: %v", err) }
+	defer func() { _ = rollbackTCPForward(map[string]any{"forward_id":"dktf1234abcd"}) }()
+	conn, err := net.DialTimeout("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort)), 2*time.Second)
+	if err != nil { t.Fatalf("connect to forward listener: %v", err) }
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(3*time.Second))
+	if _, err := conn.Write([]byte("ping")); err != nil { t.Fatal(err) }
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(conn, got); err != nil { t.Fatalf("read forwarded response: %v", err) }
+	if string(got) != "ping" { t.Fatalf("forwarded payload = %q, want ping", got) }
+	if err := rollbackTCPForward(map[string]any{"forward_id":"dktf1234abcd"}); err != nil { t.Fatalf("rollback TCP forward: %v", err) }
+	if _, err := net.DialTimeout("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(listenPort)), 150*time.Millisecond); err == nil {
+		t.Fatal("TCP forward listener still accepts connections after rollback")
+	}
 }
