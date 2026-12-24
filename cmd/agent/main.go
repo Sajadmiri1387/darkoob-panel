@@ -243,6 +243,9 @@ func checkGRERouteFailover(p map[string]any)(map[string]any,error){
  }else if backupOK{targetTunnel=backupTunnel;targetIface=backupIface;targetPeer=backupPeer;state="backup"
  }else{state="both_down"}
  if state!="both_down"&&targetTunnel!=activeTunnel{
+  routeOut,inspectErr:=exec.Command("ip","-4","route","show","table",greRouteTable,"exact",cidr).CombinedOutput()
+  if inspectErr!=nil{return nil,fmt.Errorf("could not inspect Darkoob route before failover: %s",strings.TrimSpace(string(routeOut)))}
+  if !strings.Contains(string(routeOut),"proto 186"){return nil,fmt.Errorf("refusing to switch a route not marked as Darkoob-owned")}
   if err=runIP("-4","route","replace",cidr,"via",targetPeer,"dev",targetIface,"table",greRouteTable,"proto","186");err!=nil{return nil,fmt.Errorf("could not switch GRE route to %s path: %w",state,err)}
  }
  if state=="both_down"&&activeTunnel==backupTunnel{state="both_down"}
