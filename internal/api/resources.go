@@ -59,6 +59,7 @@ func (s *Server) deleteNode(w http.ResponseWriter,r *http.Request) {
 
 func (s *Server) summary(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if _,ok:=s.partnerSession(r);ok{writeJSON(w,403,map[string]string{"error":"use the partner workspace summary"});return}
  var total,online,tunnels,active int
  e:=s.db.QueryRowContext(r.Context(),"SELECT count(*),count(*) FILTER(WHERE status='online' AND last_seen_at>now()-interval '90 seconds') FROM nodes WHERE status<>'disabled'").Scan(&total,&online)
  if e==nil{e=s.db.QueryRowContext(r.Context(),"SELECT count(*),count(*) FILTER(WHERE status='active') FROM tunnels").Scan(&tunnels,&active)}
@@ -68,6 +69,7 @@ func (s *Server) summary(w http.ResponseWriter,r *http.Request) {
 
 func (s *Server) listEvents(w http.ResponseWriter,r *http.Request) {
  if !s.authorizedRead(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ if _,ok:=s.partnerSession(r);ok{writeJSON(w,403,map[string]string{"error":"event log is not available in partner accounts"});return}
  rows,e:=s.db.QueryContext(r.Context(),"SELECT id,severity,event_type,COALESCE(node_id,''),payload,created_at FROM events ORDER BY id DESC LIMIT 100")
  if e!=nil{writeJSON(w,500,map[string]string{"error":"could not load events"});return};defer rows.Close()
  items:=make([]map[string]any,0)
