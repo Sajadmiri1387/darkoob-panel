@@ -1,0 +1,87 @@
+package api
+
+import (
+ "database/sql"
+ "encoding/json"
+ "net/http"
+ "strconv"
+ "strings"
+ "time"
+)
+
+// Commands are intentionally a closed, typed protocol. No shell/script command is accepted.
+func (s *Server) createNodeCommand(w http.ResponseWriter,r *http.Request) {
+ if !s.authorizedOperator(r) { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
+ nodeID:=strings.TrimSpace(r.PathValue("id"))
+ var req struct { Type string `json:"type"` }
+ if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096)).Decode(&req);err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"}); return }
+ req.Type=strings.TrimSpace(req.Type)
+ if req.Type!="health_probe" { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"unsupported command type; only health_probe is currently available"}); return }
+ var online bool
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT status='online' AND last_seen_at>now()-interval '90 seconds' FROM nodes WHERE id=$1 AND status<>'disabled'`,nodeID).Scan(&online);err!=nil || !online {
+  writeJSON(w,http.StatusConflict,map[string]string{"error":"node is not currently online"}); return
+ }
+ var id int64
+ var expires time.Time
+ err:=s.db.QueryRowContext(r.Context(),`INSERT INTO node_commands(node_id,command_type,payload,status,expires_at) VALUES($1,'health_probe','{}'::jsonb,'queued',now()+interval '2 minutes') RETURNING id,expires_at`,nodeID).Scan(&id,&expires)
+ if err!=nil { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not queue command"}); return }
+ _,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES('info','agent.command_queued',$1,jsonb_build_object('command_id',$2,'command_type','health_probe'))`,nodeID,id)
+ writeJSON(w,http.StatusAccepted,map[string]any{"id":id,"node_id":nodeID,"type":"health_probe","status":"queued","expires_at":expires})
+}
+
+func (s *Server) pollAgentCommands(w http.ResponseWriter,r *http.Request) {
+ token:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")
+ nodeID:=strings.TrimSpace(r.URL.Query().Get("node_id"))
+ if token=="" || token==r.Header.Get("Authorization") || nodeID=="" { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
+ var authorized bool
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$1 AND token_hash=$2 AND revoked_at IS NULL)`,nodeID,hashToken(token)).Scan(&authorized);err!=nil || !authorized {
+  writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"agent credential is not valid for this node"}); return
+ }
+ lease,err:=randomToken();if err!=nil { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not create command lease"}); return }
+ var id int64
+ var kind string
+ var payload []byte
+ var expires time.Time
+ err=s.db.QueryRowContext(r.Context(),`
+ WITH candidate AS (
+  SELECT id FROM node_commands
+  WHERE node_id=$1 AND expires_at>now()
+    AND (status='queued' OR (status='leased' AND leased_at<now()-interval '45 seconds'))
+  ORDER BY id
+  FOR UPDATE SKIP LOCKED LIMIT 1
+ )
+ UPDATE node_commands c
+ SET status='leased',leased_at=now(),lease_token_hash=$2
+ FROM candidate WHERE c.id=candidate.id
+ RETURNING c.id,c.command_type,c.payload,c.expires_at`,nodeID,hashToken(lease)).Scan(&id,&kind,&payload,&expires)
+ if err==sql.ErrNoRows { w.WriteHeader(http.StatusNoContent); return }
+ if err!=nil { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not lease command"}); return }
+ var data any
+ if json.Unmarshal(payload,&data)!=nil { data=map[string]any{} }
+ writeJSON(w,http.StatusOK,map[string]any{"id":id,"type":kind,"payload":data,"lease_token":lease,"expires_at":expires})
+}
+
+func (s *Server) ackAgentCommand(w http.ResponseWriter,r *http.Request) {
+ token:=strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")
+ if token=="" || token==r.Header.Get("Authorization") { writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"unauthorized"}); return }
+ nodeID:=strings.TrimSpace(r.URL.Query().Get("node_id"))
+ if nodeID=="" { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"node_id is required"}); return }
+ id,err:=strconv.ParseInt(r.PathValue("id"),10,64)
+ if err!=nil || id<1 { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid command id"}); return }
+ var req struct { LeaseToken string `json:"lease_token"`; Status string `json:"status"`; Result json.RawMessage `json:"result"` }
+ if err=json.NewDecoder(http.MaxBytesReader(w,r.Body,16384)).Decode(&req);err!=nil { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"invalid JSON"}); return }
+ if req.LeaseToken=="" || (req.Status!="succeeded" && req.Status!="failed") { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"lease_token and a valid final status are required"}); return }
+ if len(req.Result)==0 { req.Result=[]byte("{}") }
+ if !json.Valid(req.Result) { writeJSON(w,http.StatusBadRequest,map[string]string{"error":"result must be valid JSON"}); return }
+ var authorized bool
+ if err=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM agent_tokens WHERE node_id=$1 AND token_hash=$2 AND revoked_at IS NULL)`,nodeID,hashToken(token)).Scan(&authorized);err!=nil || !authorized {
+  writeJSON(w,http.StatusUnauthorized,map[string]string{"error":"agent credential is not valid for this node"}); return
+ }
+ res,err:=s.db.ExecContext(r.Context(),`UPDATE node_commands SET status=$1,result=$2::jsonb,completed_at=now(),lease_token_hash=NULL
+ WHERE id=$3 AND node_id=$4 AND status='leased' AND expires_at>now() AND lease_token_hash=$5`,req.Status,string(req.Result),id,nodeID,hashToken(req.LeaseToken))
+ if err!=nil { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"could not acknowledge command"}); return }
+ count,_:=res.RowsAffected();if count==0 { writeJSON(w,http.StatusConflict,map[string]string{"error":"command lease expired, was already acknowledged, or belongs to another node"}); return }
+ severity:="info";if req.Status=="failed"{severity="warning"}
+ _,_=s.db.ExecContext(r.Context(),`INSERT INTO events(severity,event_type,node_id,payload) VALUES($1,$2,$3,jsonb_build_object('command_id',$4,'status',$5))`,severity,"agent.command_"+req.Status,nodeID,id,req.Status)
+ writeJSON(w,http.StatusOK,map[string]any{"id":id,"status":req.Status})
+}
