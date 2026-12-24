@@ -104,7 +104,7 @@ func (s *Server) listInboundPolicies(w http.ResponseWriter,r *http.Request) {
   items=append(items,map[string]any{"id":id,"panel_id":pid,"inbound_id":inboundID,"inbound_tag":tag,"node_id":node,"mode":mode,"primary_tunnel_id":primary,"backup_tunnel_ids":backupIDs,"fwmark":markValue,"state":state,"xray_status":xrayStatus,"agent_status":agentStatus,"last_error":lastError,"health_state":healthState,"last_active_tunnel_id":lastActiveTunnel,"primary_recovery_count":recoveryCount,"primary_recovery_required":3,"last_health_check_at":lastCheck,"applied":state=="active","created_at":created,"updated_at":updated})
  }
  if err=rows.Err();err!=nil { writeJSON(w,500,map[string]string{"error":"could not read inbound policies"}); return }
- writeJSON(w,200,map[string]any{"items":items,"execution_enabled":false,"notice":"Policies are stored as drafts only. Live Xray/Agent apply is disabled until the versioned Saanei adapter and rollback workflow pass acceptance tests."})
+ notice:="Live Xray/Agent activation is disabled by default. Enable DARKOOB_INBOUND_POLICY_EXECUTION_ENABLED=true only after Linux namespace and live Saanei acceptance tests pass.";enabled:=inboundPolicyExecutionEnabled();if enabled{notice="Live per-inbound activation is enabled by the explicit server feature flag."};writeJSON(w,200,map[string]any{"items":items,"execution_enabled":enabled,"notice":notice})
 }
 
 func (s *Server) upsertInboundPolicy(w http.ResponseWriter,r *http.Request) {
