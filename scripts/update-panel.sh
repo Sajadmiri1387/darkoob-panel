@@ -41,7 +41,7 @@ command -v curl >/dev/null || fail "curl نصب نیست."
 command -v openssl >/dev/null || fail "openssl نصب نیست."
 if ! grep -q '^PANEL_ENCRYPTION_KEY=' "$ENV_FILE"; then
   echo "[دارکوب] ایجاد کلید رمزنگاری اتصال پنل‌های سنایی..."
-  printf '\\nPANEL_ENCRYPTION_KEY=%s\\n' "$(openssl rand -hex 32)" >> "$ENV_FILE"
+  printf '\nPANEL_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" >> "$ENV_FILE"
   chown root:darkoob "$ENV_FILE"; chmod 0640 "$ENV_FILE"
 fi
 
