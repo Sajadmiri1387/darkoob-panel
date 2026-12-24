@@ -115,3 +115,19 @@ func (s *Server) partnerResources(w http.ResponseWriter,r *http.Request) {
  for rows.Next(){var kind,id string;if err=rows.Scan(&kind,&id);err!=nil{writeJSON(w,500,map[string]string{"error":"could not read assigned resources"});return};key:=map[string]string{"node":"nodes","tunnel":"tunnels","saanei_panel":"saanei_panels"}[kind];if key!=""{result[key]=append(result[key],id)}}
  writeJSON(w,200,map[string]any{"items":result})
 }
+
+func (s *Server) partnerSession(r *http.Request) (authUser,bool) {
+ u,ok:=s.sessionUser(r);if !ok||u.Role!="partner"{return authUser{},false}
+ var enabled bool
+ if err:=s.db.QueryRowContext(r.Context(),`SELECT enabled FROM partner_profiles WHERE user_id=$1`,u.ID).Scan(&enabled);err!=nil||!enabled{return authUser{},false}
+ return u,true
+}
+func (s *Server) partnerHasResource(r *http.Request,userID,kind,resourceID string) bool {
+ var ok bool
+ err:=s.db.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM partner_resource_access WHERE partner_user_id=$1 AND resource_type=$2 AND resource_id=$3)`,userID,kind,resourceID).Scan(&ok)
+ return err==nil&&ok
+}
+func (s *Server) authorizedTunnelManager(r *http.Request) (authUser,bool) {
+ if s.authorizedOperator(r){return authUser{},true}
+ u,ok:=s.partnerSession(r);return u,ok
+}
