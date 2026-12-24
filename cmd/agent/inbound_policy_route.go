@@ -132,7 +132,7 @@ func removeInboundPolicyRoute(p map[string]any) error {
  ruleExists, err := inspectInboundPolicyRule(priority, markText, table)
  if err != nil { return err }
  if strings.TrimSpace(route) != "" {
-  if err = runIP("-4", "route", "del", "default", "table", table, "proto", "186"); err != nil { return err }
+  if err = runIP("-4", "route", "flush", "table", table, "proto", "186"); err != nil { return err }
  }
  if ruleExists {
   if err = runIP("-4", "rule", "del", "priority", priority, "fwmark", markText+"/0xffffffff", "lookup", table); err != nil { return err }
