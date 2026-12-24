@@ -136,3 +136,11 @@ func (s *Server) renewSaaneiClient(w http.ResponseWriter,r *http.Request){
  r.Body=io.NopCloser(strings.NewReader(string(body)))
  s.updateSaaneiClient(w,r)
 }
+
+func (s *Server) setSaaneiClientEnabled(w http.ResponseWriter,r *http.Request,enabled bool){
+ body,_:=json.Marshal(map[string]bool{"enable":enabled})
+ r.Body=io.NopCloser(strings.NewReader(string(body)))
+ s.updateSaaneiClient(w,r)
+}
+func (s *Server) enableSaaneiClient(w http.ResponseWriter,r *http.Request){s.setSaaneiClientEnabled(w,r,true)}
+func (s *Server) disableSaaneiClient(w http.ResponseWriter,r *http.Request){s.setSaaneiClientEnabled(w,r,false)}
