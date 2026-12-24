@@ -7,18 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"strconv"
 	"strings"
 )
 
 func validWGPublicKey(key string) bool { raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(key)); return err == nil && len(raw) == 32 }
-
-func agentVersionAtLeast(version, minimum string) bool {
-	parse := func(v string) []int { v = strings.TrimPrefix(strings.TrimSpace(v), "v"); parts := strings.Split(v, "."); out := make([]int, 3); for i := 0; i < len(parts) && i < 3; i++ { digits := ""; for _, r := range parts[i] { if r < '0' || r > '9' { break }; digits += string(r) }; if digits != "" { out[i], _ = strconv.Atoi(digits) } }; return out }
-	a, b := parse(version), parse(minimum)
-	for i := 0; i < 3; i++ { if a[i] > b[i] { return true }; if a[i] < b[i] { return false } }
-	return true
-}
 
 func validWireGuardAddressPair(localAddress, peerAllowed string) (string, error) {
 	localIP, localNet, err := net.ParseCIDR(strings.TrimSpace(localAddress))
