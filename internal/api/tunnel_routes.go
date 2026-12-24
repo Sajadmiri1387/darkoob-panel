@@ -15,7 +15,7 @@ func normalizeIPv4CIDR(raw string)(string,bool){
  ip,network,err:=net.ParseCIDR(strings.TrimSpace(raw))
  if err!=nil||ip.To4()==nil||network==nil{return "",false}
  ones,_:=network.Mask.Size()
- if ones==0{return "",false}
+ if ones<8{return "",false}
  return network.String(),true
 }
 
@@ -38,6 +38,7 @@ func (s *Server) listTunnelRoutes(w http.ResponseWriter,r *http.Request){
 
 func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  if !s.authorizedOperator(r){writeJSON(w,401,map[string]string{"error":"unauthorized"});return}
+ enabled,featureErr:=s.featureEnabled(r,"tunnels.gre");if featureErr!=nil{writeJSON(w,500,map[string]string{"error":"could not verify plan"});return};if !enabled{writeJSON(w,403,map[string]string{"error":"Premium entitlement required","required_feature":"tunnels.gre"});return}
  tunnelID:=strings.TrimSpace(r.PathValue("id"))
  var q greRouteRequest
  if err:=json.NewDecoder(http.MaxBytesReader(w,r.Body,8192)).Decode(&q);err!=nil{writeJSON(w,400,map[string]string{"error":"invalid JSON"});return}
@@ -46,19 +47,21 @@ func (s *Server) createTunnelRoute(w http.ResponseWriter,r *http.Request){
  tx,err:=s.db.BeginTx(r.Context(),nil);if err!=nil{writeJSON(w,500,map[string]string{"error":"database error"});return};defer tx.Rollback()
  var engine,status,localNode,remoteNode string
  var cfgRaw []byte
- var localOnline bool
+ var localOnline,remoteOnline bool
  err=tx.QueryRowContext(r.Context(),`SELECT t.engine,t.status,local_ep.node_id,remote_ep.node_id,t.config,
- local_n.status='online' AND local_n.last_seen_at>now()-interval '90 seconds'
+ local_n.status='online' AND local_n.last_seen_at>now()-interval '90 seconds',
+ remote_n.status='online' AND remote_n.last_seen_at>now()-interval '90 seconds'
  FROM tunnels t
  JOIN tunnel_endpoints local_ep ON local_ep.tunnel_id=t.id AND local_ep.side='local'
  JOIN nodes local_n ON local_n.id=local_ep.node_id
  JOIN tunnel_endpoints remote_ep ON remote_ep.tunnel_id=t.id AND remote_ep.side='remote'
+ JOIN nodes remote_n ON remote_n.id=remote_ep.node_id
  WHERE t.id=$1::uuid
- FOR UPDATE OF t`,tunnelID).Scan(&engine,&status,&localNode,&remoteNode,&cfgRaw,&localOnline)
+ FOR UPDATE OF t`,tunnelID).Scan(&engine,&status,&localNode,&remoteNode,&cfgRaw,&localOnline,&remoteOnline)
  if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"tunnel not found or not paired"});return}
  if err!=nil{writeJSON(w,500,map[string]string{"error":"could not inspect tunnel"});return}
  if engine!="gre"||status!="active"{writeJSON(w,409,map[string]string{"error":"فقط تونل GRE فعال امکان دریافت Route دارد."});return}
- if !localOnline{writeJSON(w,409,map[string]string{"error":"Agent سرور ایران آنلاین نیست."});return}
+ if !localOnline||!remoteOnline{writeJSON(w,409,map[string]string{"error":"Agent هر دو سرور باید آنلاین باشند."});return}
  var cfg struct{RemoteTunnelIP string `json:"remote_tunnel_ip"`}
  if json.Unmarshal(cfgRaw,&cfg)!=nil||net.ParseIP(cfg.RemoteTunnelIP)==nil||net.ParseIP(cfg.RemoteTunnelIP).To4()==nil{writeJSON(w,409,map[string]string{"error":"GRE peer address is missing or invalid"});return}
  iface:="dkgre"+strings.ReplaceAll(tunnelID,"-","")[:8]
@@ -83,6 +86,7 @@ func (s *Server) deleteTunnelRoute(w http.ResponseWriter,r *http.Request){
  err=tx.QueryRowContext(r.Context(),`SELECT tunnel_id::text,node_id,host(destination_cidr),host(peer_ip),status FROM tunnel_routes WHERE id=$1::uuid FOR UPDATE`,routeID).Scan(&tunnelID,&nodeID,&cidr,&peer,&status)
  if err==sql.ErrNoRows{writeJSON(w,404,map[string]string{"error":"route not found"});return}
  if err!=nil{writeJSON(w,400,map[string]string{"error":"invalid route id"});return}
+ if status=="removing"{writeJSON(w,409,map[string]string{"error":"route removal is already in progress"});return}
  var online bool
  if err=tx.QueryRowContext(r.Context(),`SELECT status='online' AND last_seen_at>now()-interval '90 seconds' FROM nodes WHERE id=$1`,nodeID).Scan(&online);err!=nil||!online{writeJSON(w,409,map[string]string{"error":"Agent این سرور آنلاین نیست؛ Route حذف نشد."});return}
  var iface string
